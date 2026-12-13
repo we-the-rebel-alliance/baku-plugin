@@ -20370,6 +20370,11 @@ import { chmod, mkdir, rename, rm } from "node:fs/promises";
 import { dirname as dirname2, join as join2 } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+
+// src/version.ts
+var VERSION = "0.0.1";
+
+// src/provider/native.ts
 var HEX64 = /^[a-f0-9]{64}$/;
 var ALLOWED_HOSTS = /* @__PURE__ */ new Set(["github.com", "anoma.ly"]);
 var DEFAULT_STALL_MS = 12e4;
@@ -20494,7 +20499,7 @@ async function fetchToFile(url2, dest, expectedBytes, expectedSha256, fetchImpl,
   };
   bump();
   try {
-    const response = await fetchImpl(url2, { redirect: "follow", signal: controller.signal, headers: { "user-agent": "baku-plugin/0.0.0" } });
+    const response = await fetchImpl(url2, { redirect: "follow", signal: controller.signal, headers: { "user-agent": `baku-plugin/${VERSION}` } });
     if (!response.ok || response.body === null) {
       throw bakuError("INSTALL_FAILED", `downloading Baku failed with HTTP ${response.status}.`, "Retry /baku-install, or install ba manually.");
     }
@@ -20972,9 +20977,6 @@ var REPORT_SCHEMA = {
     nextStep: { type: "string" }
   }
 };
-
-// src/version.ts
-var VERSION = "0.0.0";
 
 // src/report-build.ts
 var NOTHING_TO_DO = "Nothing to do.";

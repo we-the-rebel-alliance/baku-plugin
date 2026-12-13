@@ -6,6 +6,7 @@ import { dirname, join } from "node:path"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { bakuError } from "../constants.js"
+import { VERSION } from "../version.js"
 
 type PlatformKey = "darwin-arm64" | "linux-x64-gnu"
 
@@ -184,7 +185,7 @@ async function fetchToFile(
   }
   bump()
   try {
-    const response = await fetchImpl(url, { redirect: "follow", signal: controller.signal, headers: { "user-agent": "baku-plugin/0.0.0" } })
+    const response = await fetchImpl(url, { redirect: "follow", signal: controller.signal, headers: { "user-agent": `baku-plugin/${VERSION}` } })
     if (!response.ok || response.body === null) {
       throw bakuError("INSTALL_FAILED", `downloading Baku failed with HTTP ${response.status}.`, "Retry /baku-install, or install ba manually.")
     }

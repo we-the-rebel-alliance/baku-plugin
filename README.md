@@ -18,7 +18,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
   `linux-x64`) by archive and binary SHA-256; `bin/mcp.mjs` re-verifies both `ba` and `ba-daemon` at spawn.
 - **Keeps MIT/GPL boundaries clean.** The plugin is MIT licensed and executes `ba` as a separate stdio process without
   bundling GPL binaries into git or release tarballs.
-- **Applies contract access rules.** Classifies all 37 `ba mcp` tools (`read`, `write`, `export`, `delete`, `admin`) so
+- **Applies contract access rules.** Classifies all 36 `ba mcp` tools (`read`, `write`, `export`, `delete`, `admin`) so
   `access: "all" | "ask-changes" | "read-only"` enforces permissions consistently across every agent.
 - **Reports live diagnostics.** `status` answers the contract `STATUS_SCHEMA`; `report`, `/baku-status`, `/baku-doctor`,
   and the `/baku` TUI dialog report binary verification, active daemons, and GPU vs CPU Cycles readiness.
@@ -45,7 +45,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.0
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.1
 opencode
 ```
 
@@ -106,7 +106,6 @@ not bundled.
 | `report` | read | none | none |
 | `mcp:ba_describe` | read | none | none |
 | `mcp:ba_session_use` | write | none | none |
-| `mcp:session_list` | read | none | none |
 | `mcp:session_ping` | read | none | none |
 | `mcp:session_info` | read | none | none |
 | `mcp:session_open` | write | none | none |

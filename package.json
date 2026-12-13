@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@we-the-rebel-alliance/baku-plugin",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "private": true,
   "type": "module",
   "description": "Agent-first headless Blender 5.3 via Baku: warm daemon, Psychoscript, spatial queries, physics baking and Cycles/EEVEE rendering",
@@ -155,10 +155,6 @@
       },
       "mcp:ba_session_use": {
         "class": "write",
-        "accounts": "none"
-      },
-      "mcp:session_list": {
-        "class": "read",
         "accounts": "none"
       },
       "mcp:session_ping": {
