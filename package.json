@@ -1,0 +1,373 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@we-the-rebel-alliance/baku-plugin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent-first headless Blender 5.3 via Baku: warm daemon, Psychoscript, spatial queries, physics baking and Cycles/EEVEE rendering",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "plugin-contract",
+    "baku",
+    "blender",
+    "3d",
+    "rendering"
+  ],
+  "license": "MIT",
+  "repository": "github:we-the-rebel-alliance/baku-plugin",
+  "homepage": "https://github.com/we-the-rebel-alliance/baku-plugin#readme",
+  "bugs": {
+    "url": "https://github.com/we-the-rebel-alliance/baku-plugin/issues"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    "./server": "./dist/index.js",
+    "./tui": "./dist/tui.js"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "manifest",
+    "skills",
+    "assets",
+    "NOTICE",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "capabilities": {
+    "version": 1,
+    "plugin": {
+      "name": "baku",
+      "title": "Baku",
+      "summary": "Headless Blender 5.3 via Baku: warm daemon, spatial queries, physics baking, Psychoscript and Cycles/EEVEE rendering. Load the baku skill first; inspect with baku_scene_inspect and baku_camera_project before rendering. Not for 2D charts: use charts.",
+      "vendor": {
+        "id": "anomaly",
+        "name": "Anomaly",
+        "domain": "anoma.ly"
+      },
+      "icons": [
+        {
+          "src": "assets/icon.svg",
+          "type": "image/svg+xml"
+        },
+        {
+          "src": "assets/icon-128.png",
+          "type": "image/png"
+        },
+        {
+          "src": "assets/icon-256.png",
+          "type": "image/png"
+        }
+      ],
+      "host": {
+        "opencode": ">=2.4.1 <2.5.0",
+        "tested": [
+          "2.4.5"
+        ]
+      }
+    },
+    "egress": {
+      "hosts": [
+        "anoma.ly",
+        "github.com",
+        "*.githubusercontent.com"
+      ],
+      "authorization": []
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "access": {
+          "type": "string",
+          "enum": [
+            "all",
+            "ask-changes",
+            "read-only"
+          ],
+          "default": "all",
+          "title": "Access",
+          "description": "How much Baku's tools may do without asking: everything, ask before changes, or reads only."
+        },
+        "allowUntestedHost": {
+          "type": "boolean",
+          "default": false,
+          "title": "Allow an untested host",
+          "description": "Start on an OpenCode release outside the tested range."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "title": "Baku binary path",
+          "description": "A ba binary to run instead of the pinned release. Reported unverified unless its digest matches the pin."
+        },
+        "verifyBinary": {
+          "type": "boolean",
+          "default": true,
+          "title": "Verify binary checksum",
+          "description": "Check the pinned ba and ba-daemon SHA-256 digests before running them."
+        },
+        "installDir": {
+          "type": "string",
+          "minLength": 1,
+          "title": "Install cache directory",
+          "description": "Directory where the pinned Baku runtime is cached. Defaults to the user cache directory."
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "default": "main",
+          "title": "Default session",
+          "description": "Initial Baku session name passed to ba mcp --session."
+        },
+        "runtimeDir": {
+          "type": "string",
+          "minLength": 1,
+          "title": "Runtime directory",
+          "description": "Runtime directory passed to ba mcp as BAKU_RUNTIME_DIR for daemon sockets and state."
+        },
+        "noOutputSchema": {
+          "type": "boolean",
+          "default": false,
+          "title": "Omit MCP output schemas",
+          "description": "Pass --no-output-schema to ba mcp to trim tools/list size."
+        }
+      }
+    },
+    "methods": {
+      "status": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "report": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:ba_describe": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:ba_session_use": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:session_list": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:session_ping": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:session_info": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:session_open": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:session_reset": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:session_save": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:session_shutdown": {
+        "class": "delete",
+        "accounts": "none"
+      },
+      "mcp:scene_inspect": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:scene_object_inspect": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:scene_overlaps": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:scene_validate": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:camera_project": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:camera_fit": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:mesh_bmesh_ops": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:snapshot_save": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:snapshot_restore": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:snapshot_diff": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:script_run": {
+        "class": "admin",
+        "accounts": "none"
+      },
+      "mcp:render_frame": {
+        "class": "export",
+        "accounts": "none"
+      },
+      "mcp:render_contact_sheet": {
+        "class": "export",
+        "accounts": "none"
+      },
+      "mcp:render_sequence": {
+        "class": "export",
+        "accounts": "none"
+      },
+      "mcp:bake_physics": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:bake_clear": {
+        "class": "delete",
+        "accounts": "none"
+      },
+      "mcp:asset_library": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:asset_load": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:asset_catalog": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:asset_export": {
+        "class": "export",
+        "accounts": "none"
+      },
+      "mcp:schema_search": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:schema_describe": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:config_get": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:config_set": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:job_list": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:job_status": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:job_wait": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "mcp:job_cancel": {
+        "class": "write",
+        "accounts": "none"
+      }
+    },
+    "toolList": {
+      "stable": true
+    },
+    "sources": [],
+    "actions": [],
+    "events": {},
+    "errors": {
+      "SERVER_NOT_REGISTERED": {
+        "surface": "status",
+        "meaning": "the baku MCP server could not be registered; restart OpenCode"
+      },
+      "BINARY_MISSING": {
+        "surface": "status",
+        "meaning": "the pinned ba binary is not installed; run /baku-install or set path"
+      },
+      "BINARY_UNVERIFIED": {
+        "surface": "status",
+        "meaning": "the ba or ba-daemon binary does not match its pinned SHA-256 or mode"
+      },
+      "UNSUPPORTED_PLATFORM": {
+        "surface": "status",
+        "meaning": "this platform has no pinned Baku release; set path to your own ba binary"
+      },
+      "SYSTEM_LIBS_MISSING": {
+        "surface": "status",
+        "meaning": "system X11/OpenGL libraries or zstd required by Baku are missing on Linux"
+      },
+      "DAEMON_UNAVAILABLE": {
+        "surface": "status",
+        "meaning": "a running Baku daemon did not answer; check /baku-doctor"
+      },
+      "STATUS_UNAVAILABLE": {
+        "surface": "status",
+        "meaning": "the Baku diagnostic report could not be read; restart OpenCode"
+      },
+      "INSTALL_FAILED": {
+        "surface": "status",
+        "meaning": "downloading or unpacking the pinned Baku runtime failed"
+      }
+    }
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "bundle": "node scripts/build.mjs",
+    "test": "vitest run",
+    "test:host": "bun test ./test/host",
+    "test:pack": "bun test ./test/pack",
+    "bin:pin": "node scripts/pin.mjs",
+    "docs": "npx plugin-kit docs",
+    "docs:check": "npx plugin-kit docs --check",
+    "conformance": "npx plugin-kit conformance",
+    "brand:guard": "node scripts/brand-guard.mjs",
+    "check": "npm run lint && npm run typecheck && npm run bundle && npm test && npm run test:pack && npm run test:host && npx plugin-kit check && npm run docs:check && npm run brand:guard"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@opencode/client": "2.4.5",
+    "@opencode/plugin": "2.4.5",
+    "@opencode/sdk": "2.4.5",
+    "@types/bun": "1.4.4",
+    "@types/node": "24.19.2",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.3",
+    "esbuild": "0.28.2",
+    "solid-js": "1.9.17",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
+  }
+}

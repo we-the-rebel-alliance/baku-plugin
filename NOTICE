@@ -1,0 +1,23 @@
+# NOTICE
+
+This package is MIT licensed; see LICENSE.
+
+## Baku
+
+This plugin launches the external **Baku** CLI and MCP server (`ba` and `ba-daemon`), built and published separately by
+Anomaly (https://github.com/anomalyco/baku) under the GNU General Public License v3.0 or later (`GPL-3.0-or-later`),
+because Baku links directly against Blender 5.3 in-process.
+
+The plugin package does not bundle, link, or redistribute Baku or Blender binaries. `manifest/baku.json` pins upstream
+release archives, byte sizes, and SHA-256 digests so a user or first-run install can verify and execute the external
+`ba mcp` process over stdio.
+
+## Package icons
+
+`assets/icon.svg`, `assets/icon-128.png`, and `assets/icon-256.png` are derived from Baku's official icon assets
+(`assets/icons/mark-32.svg` and `assets/icons/icon-512.png` in https://github.com/anomalyco/baku).
+
+## Inlined runtime dependencies
+
+- `yaml` 2.9.1 (ISC), in `dist/index.js`. Copyright Eemeli Aro <eemeli@gmail.com>.
+- `solid-js` 1.9.17 (MIT), imported as a host-provided external by `dist/tui.js`.
