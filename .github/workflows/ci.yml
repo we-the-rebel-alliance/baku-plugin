@@ -18,17 +18,16 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
-  # `install` stays off while this repository is private: reusable-plugin-ci's install smoke test fetches github:<repo>
-  # without credentials. Switch `install: true` and `runner: boxd-public` when making the repository public.
   plugin:
     name: plugin
     uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@9845d9676dc7424f09171cec82ebefa97e77b88a
     with:
-      runner: boxd
+      runner: boxd-public
+      install: true
 
   suite:
     name: suite
-    runs-on: boxd
+    runs-on: boxd-public
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,7 +67,7 @@ jobs:
 
   brand:
     name: brand
-    runs-on: boxd
+    runs-on: boxd-public
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -82,7 +81,7 @@ jobs:
 
   docs:
     name: docs
-    runs-on: boxd
+    runs-on: boxd-public
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,7 +115,7 @@ jobs:
     name: ci
     if: always()
     needs: [plugin, suite, brand, docs]
-    runs-on: boxd
+    runs-on: boxd-public
     timeout-minutes: 5
     steps:
       - name: Every job passed

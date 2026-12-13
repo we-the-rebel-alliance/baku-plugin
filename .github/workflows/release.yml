@@ -22,4 +22,4 @@ jobs:
       contents: write
     uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@9845d9676dc7424f09171cec82ebefa97e77b88a
     with:
-      runner: boxd
+      runner: boxd-public
