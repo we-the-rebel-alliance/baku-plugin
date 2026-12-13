@@ -56,11 +56,16 @@ export function defaultCacheRoot(
   return join(base, "baku-plugin")
 }
 
-function checkExecutable(filePath: string): string {
+function checkExecutable(filePath: string, platform: string = process.platform): string {
   const stat = lstatSync(filePath)
-  const mode = stat.mode & 0o7777
-  if (!stat.isFile() || (mode & 0o100) === 0 || (mode & 0o022) !== 0) {
-    throw bakuError("BINARY_UNVERIFIED", `the binary at ${filePath} is not a safe executable (mode ${mode.toString(8)}).`, "Run /baku-install or fix file permissions.")
+  if (!stat.isFile()) {
+    throw bakuError("BINARY_UNVERIFIED", `the binary at ${filePath} is not a regular file.`, "Run /baku-install or fix file permissions.")
+  }
+  if (platform !== "win32") {
+    const mode = stat.mode & 0o7777
+    if ((mode & 0o100) === 0 || (mode & 0o022) !== 0) {
+      throw bakuError("BINARY_UNVERIFIED", `the binary at ${filePath} is not a safe executable (mode ${mode.toString(8)}).`, "Run /baku-install or fix file permissions.")
+    }
   }
   return filePath
 }
@@ -75,19 +80,21 @@ function existingUserBaku(
   env: Readonly<Record<string, string | undefined>>,
   home: string,
   target: TargetPin | undefined,
+  platform: string = process.platform,
 ): string | undefined {
   if (target === undefined) return undefined
+  const exe = platform === "win32" ? "ba.exe" : "ba"
   const candidates = [
-    env.BAKU_PREFIX ? join(env.BAKU_PREFIX, "current", "bin", "ba") : undefined,
-    join(home, ".local", "bin", "ba"),
-    "/workspaces/cache/baku/current/bin/ba",
+    env.BAKU_PREFIX ? join(env.BAKU_PREFIX, "current", "bin", exe) : undefined,
+    join(home, ".local", "bin", exe),
+    platform === "win32" ? undefined : "/workspaces/cache/baku/current/bin/ba",
   ].filter((entry): entry is string => entry !== undefined)
   for (const candidate of candidates) {
     if (!existsSync(candidate)) continue
     try {
       const resolved = realpathSync(candidate)
       if (pinMatch(resolved, target)) {
-        checkExecutable(resolved)
+        checkExecutable(resolved, platform)
         return resolved
       }
     } catch {
@@ -128,7 +135,7 @@ export async function resolveBinary(input: ResolveInput): Promise<BinaryInfo> {
     if (!existsSync(chosen)) {
       throw bakuError("BINARY_MISSING", `the configured ba binary at ${chosen} does not exist.`, 'Fix the "path" option, or remove it to use the pinned release.')
     }
-    checkExecutable(realpathSync(chosen))
+    checkExecutable(realpathSync(chosen), platform)
     const matched = verify && pinMatch(chosen, target)
     return {
       path: chosen,
@@ -148,7 +155,7 @@ export async function resolveBinary(input: ResolveInput): Promise<BinaryInfo> {
     if (!existsSync(chosen)) {
       throw bakuError("BINARY_MISSING", `BAKU_BIN points at ${chosen}, which does not exist.`, "Unset BAKU_BIN or point it at an existing ba executable.")
     }
-    checkExecutable(realpathSync(chosen))
+    checkExecutable(realpathSync(chosen), platform)
     const matched = verify && pinMatch(chosen, target)
     return {
       path: chosen,
@@ -171,7 +178,7 @@ export async function resolveBinary(input: ResolveInput): Promise<BinaryInfo> {
     const checked = verifyTargetDir(cachedRoot, target)
     if (checked.ok) {
       return {
-        path: checkExecutable(checked.baPath),
+        path: checkExecutable(checked.baPath, platform),
         version: pin.version,
         source: "package",
         verified: true,
@@ -199,7 +206,7 @@ export async function resolveBinary(input: ResolveInput): Promise<BinaryInfo> {
     }
   }
 
-  const userInstalled = existingUserBaku(env, home, target)
+  const userInstalled = existingUserBaku(env, home, target, platform)
   if (userInstalled !== undefined) {
     return {
       path: userInstalled,
@@ -226,7 +233,7 @@ export async function resolveBinary(input: ResolveInput): Promise<BinaryInfo> {
     ...(input.signal ? { signal: input.signal } : {}),
   })
   return {
-    path: checkExecutable(installed.baPath),
+    path: checkExecutable(installed.baPath, platform),
     version: pin.version,
     source: "package",
     verified: true,
@@ -267,17 +274,31 @@ export async function readLiveStatus(
   const env: Record<string, string> = runtimeDir ? { BAKU_RUNTIME_DIR: runtimeDir } : {}
   const listRes = await runCli(bin, ["daemon", "list"], env, timeoutMs)
   let daemons: { sessionId: string; pid?: number; idleSeconds?: number }[] = []
+  let listBlenderVersion: string | null = null
+  let listGpu: BakuGpuInfo | null = null
   if (listRes.ok && listRes.stdout) {
     try {
       const parsed = JSON.parse(listRes.stdout) as { sessions?: unknown[] }
       if (Array.isArray(parsed.sessions)) {
-        daemons = parsed.sessions
-          .filter((entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null)
-          .map((entry) => ({
-            sessionId: String(entry.session_id ?? entry.session ?? "unknown"),
-            ...(typeof entry.pid === "number" ? { pid: entry.pid } : {}),
-            ...(typeof entry.idle_seconds === "number" ? { idleSeconds: entry.idle_seconds } : {}),
-          }))
+        const entries = parsed.sessions.filter((entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null)
+        daemons = entries.map((entry) => ({
+          sessionId: String(entry.session_id ?? entry.session ?? "unknown"),
+          ...(typeof entry.pid === "number" ? { pid: entry.pid } : {}),
+          ...(typeof entry.idle_seconds === "number" ? { idleSeconds: entry.idle_seconds } : {}),
+        }))
+        const first = entries.find((entry) => entry.running === true) ?? entries[0]
+        if (first) {
+          if (typeof first.blender_version === "string") listBlenderVersion = first.blender_version
+          if (typeof first.gpu === "object" && first.gpu !== null) {
+            const g = first.gpu as Record<string, unknown>
+            listGpu = {
+              enabled: g.enabled === true,
+              backend: typeof g.backend === "string" ? g.backend : null,
+              cyclesDevice: typeof g.cycles_device === "string" ? g.cycles_device : null,
+              reason: typeof g.reason === "string" ? g.reason : null,
+            }
+          }
+        }
       }
     } catch {
       return { daemons: [], sessionRunning: false, blenderVersion: null, gpu: null, reason: "could not parse ba daemon list" }
@@ -296,7 +317,7 @@ export async function readLiveStatus(
       return {
         daemons,
         sessionRunning: true,
-        blenderVersion: typeof ping.blender_version === "string" ? ping.blender_version : null,
+        blenderVersion: typeof ping.blender_version === "string" ? ping.blender_version : listBlenderVersion,
         gpu: ping.gpu
           ? {
               enabled: ping.gpu.enabled === true,
@@ -304,13 +325,13 @@ export async function readLiveStatus(
               cyclesDevice: typeof ping.gpu.cycles_device === "string" ? ping.gpu.cycles_device : null,
               reason: typeof ping.gpu.reason === "string" ? ping.gpu.reason : null,
             }
-          : null,
+          : listGpu,
       }
     } catch {
-      return { daemons, sessionRunning: false, blenderVersion: null, gpu: null, reason: "could not parse session.ping" }
+      return { daemons, sessionRunning: daemons.length > 0, blenderVersion: listBlenderVersion, gpu: listGpu, reason: "could not parse session.ping" }
     }
   }
-  return { daemons, sessionRunning: false, blenderVersion: null, gpu: null }
+  return { daemons, sessionRunning: daemons.length > 0, blenderVersion: listBlenderVersion, gpu: listGpu }
 }
 
 export async function stopAllDaemons(bin: string, runtimeDir?: string, timeoutMs = 10_000): Promise<{ ok: boolean; output: string }> {

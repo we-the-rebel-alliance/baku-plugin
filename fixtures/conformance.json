@@ -4,7 +4,7 @@
   "events": {
     "status": {
       "name": "baku",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "host": {
         "version": "2.4.5",
         "range": ">=2.4.1 <2.5.0",
@@ -18,5 +18,5 @@
       "nextStep": "Run /baku-install, then restart OpenCode."
     }
   },
-  "namespace": "Headless Blender 5.3 via Baku: warm daemon, spatial queries, physics baking, Psychoscript and Cycles/EEVEE rendering. Load the baku skill first; inspect with baku_scene_inspect and baku_camera_project before rendering. Not for 2D charts: use charts."
+  "namespace": "Headless Blender 5.3 via Baku: pooled sessions, Psychoscript, spatial queries, bakes, tasks and Cycles/EEVEE rendering. Load the baku skill first; pass the session from baku_session_open or baku_session_reset to scene tools. Not for 2D charts: use charts."
 }

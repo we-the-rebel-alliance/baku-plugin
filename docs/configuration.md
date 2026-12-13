@@ -10,7 +10,7 @@ Configure options under `baku-plugin` in `opencode.json`.
 | `path` | string | none | A ba binary to run instead of the pinned release. Reported unverified unless its digest matches the pin. |
 | `verifyBinary` | boolean | `true` | Check the pinned ba and ba-daemon SHA-256 digests before running them. |
 | `installDir` | string | none | Directory where the pinned Baku runtime is cached. Defaults to the user cache directory. |
-| `session` | string | `"main"` | Initial Baku session name passed to ba mcp --session. |
+| `session` | string | `"main"` | Default Baku session name for legacy MCP clients and status probes (OpenCode 2.4.5 uses per-call session IDs). |
 | `runtimeDir` | string | none | Runtime directory passed to ba mcp as BAKU_RUNTIME_DIR for daemon sockets and state. |
 | `noOutputSchema` | boolean | `false` | Pass --no-output-schema to ba mcp to trim tools/list size. |
 <!-- /generated:configuration -->
@@ -21,7 +21,7 @@ Configure options under `baku-plugin` in `opencode.json`.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/baku-plugin#v0.0.2",
+      "package": "github:we-the-rebel-alliance/baku-plugin#v0.0.3",
       "options": {
         "access": "all",
         "session": "main"

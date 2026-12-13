@@ -32,9 +32,10 @@ describe("skills in OpenCode 2.4.5", () => {
     cpSync(bundle, join(pkgDir, "dist", "index.js"))
     cpSync(join(repo, "package.json"), join(pkgDir, "package.json"))
     for (const s of shippedNames()) {
-      const dst = join(pkgDir, "skills", s, "SKILL.md")
+      const src = join(repo, "skills", s)
+      const dst = join(pkgDir, "skills", s)
       mkdirSync(dirname(dst), { recursive: true })
-      cpSync(join(repo, "skills", s, "SKILL.md"), dst)
+      cpSync(src, dst, { recursive: true })
     }
     const projDir = join(root, "proj")
     mkdirSync(projDir, { recursive: true })

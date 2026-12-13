@@ -7,7 +7,7 @@ import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 
 function fail(code, message) {
   process.stderr.write(`${code}: ${message} Next step: Run /baku-install, or restart OpenCode.\n`)
@@ -74,8 +74,9 @@ function verifyFile(filePath, expectedSha256, label) {
 }
 
 if (pinnedBa !== undefined && pinnedDaemon !== undefined) {
+  const daemonName = basename(binary).toLowerCase().endsWith(".exe") ? "ba-daemon.exe" : "ba-daemon"
   verifyFile(binary, pinnedBa, "ba")
-  verifyFile(join(dirname(binary), "ba-daemon"), pinnedDaemon, "ba-daemon")
+  verifyFile(join(dirname(binary), daemonName), pinnedDaemon, "ba-daemon")
 }
 
 const child = spawn(binary, args.length ? args : ["mcp"], {

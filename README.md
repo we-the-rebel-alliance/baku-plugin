@@ -14,11 +14,11 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 - **Wires headless Blender 5.3 into OpenCode.** Registers `baku` over stdio (`ba mcp`) with Psychoscript (`script_run`),
   spatial queries (`camera_project`, `camera_fit`, `scene_overlaps`), bmesh modeling, physics baking, glTF/USD/STL export,
   and Cycles/EEVEE rendering.
-- **Pins and verifies the external binary.** `manifest/baku.json` pins upstream Baku `0.5.1` (`darwin-arm64` and
-  `linux-x64`) by archive and binary SHA-256; `bin/mcp.mjs` re-verifies both `ba` and `ba-daemon` at spawn.
+- **Pins and verifies the external binary.** `manifest/baku.json` pins upstream Baku `0.6.0` (`darwin-arm64`,
+  `linux-x64`, and `win32-x64`) by archive and binary SHA-256; `bin/mcp.mjs` re-verifies both `ba` and `ba-daemon` at spawn.
 - **Keeps MIT/GPL boundaries clean.** The plugin is MIT licensed and executes `ba` as a separate stdio process without
   bundling GPL binaries into git or release tarballs.
-- **Applies contract access rules.** Classifies all 36 `ba mcp` tools (`read`, `write`, `export`, `delete`, `admin`) so
+- **Applies contract access rules.** Classifies all 40 exposed `ba mcp` tools (`read`, `write`, `export`, `delete`, `admin`) so
   `access: "all" | "ask-changes" | "read-only"` enforces permissions consistently across every agent.
 - **Reports live diagnostics.** `status` answers the contract `STATUS_SCHEMA`; `report`, `/baku-status`, `/baku-doctor`,
   and the `/baku` TUI dialog report binary verification, active daemons, and GPU vs CPU Cycles readiness.
@@ -31,7 +31,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 - **Publishes:** on each `v*` tag on `master`, a GitHub Release containing the packed npm tarball
   `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.5.0`, `@opencode/plugin` `2.4.5`, and upstream
-  `anomalyco/baku` `0.5.1` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
+  `anomalyco/baku` `0.6.0` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
 - **Run by:** OpenCode `>=2.4.1 <2.5.0` (tested on `2.4.5`), installed from a GitHub Release tag.
 
 ## Highlights
@@ -45,11 +45,11 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.2
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.3
 opencode
 ```
 
-Run `/baku-status` to inspect your setup. Under `access: "all"`, the plugin automatically reuses a matching `ba` `0.5.1`
+Run `/baku-status` to inspect your setup. Under `access: "all"`, the plugin automatically reuses a matching `ba` `0.6.0`
 or downloads and verifies the pinned release on first start; under `ask-changes` or `read-only`, run `/baku-install`.
 
 ## Documentation
@@ -105,7 +105,7 @@ not bundled.
 | `status` | read | none | none |
 | `report` | read | none | none |
 | `mcp:ba_describe` | read | none | none |
-| `mcp:ba_session_use` | write | none | none |
+| `mcp:session_list` | read | none | none |
 | `mcp:session_ping` | read | none | none |
 | `mcp:session_info` | read | none | none |
 | `mcp:session_open` | write | none | none |
@@ -132,6 +132,7 @@ not bundled.
 | `mcp:asset_load` | write | none | none |
 | `mcp:asset_catalog` | write | none | none |
 | `mcp:asset_export` | export | none | none |
+| `mcp:image_save` | export | none | none |
 | `mcp:schema_search` | read | none | none |
 | `mcp:schema_describe` | read | none | none |
 | `mcp:config_get` | read | none | none |
@@ -140,6 +141,9 @@ not bundled.
 | `mcp:job_status` | read | none | none |
 | `mcp:job_wait` | read | none | none |
 | `mcp:job_cancel` | write | none | none |
+| `mcp:task` | write | none | none |
+| `mcp:put` | write | none | none |
+| `mcp:wait` | read | none | none |
 
 ### Sources
 

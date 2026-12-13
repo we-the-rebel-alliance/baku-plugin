@@ -21522,7 +21522,7 @@ function assertHost(context, manifest2) {
 
 // src/constants.ts
 var SERVER_NAME = "baku";
-var PINNED_VERSION = "0.5.1";
+var PINNED_VERSION = "0.6.0";
 var errorText = (code, message, nextStep) => `${code}: ${message} Next step: ${nextStep}`;
 function bakuError(code, message, nextStep) {
   return Object.assign(new Error(errorText(code, message, nextStep)), { code, nextStep });
@@ -21548,7 +21548,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 // src/version.ts
-var VERSION = "0.0.2";
+var VERSION = "0.0.3";
 
 // src/provider/native.ts
 var HEX64 = /^[a-f0-9]{64}$/;
@@ -21558,6 +21558,7 @@ var isRecord = (value) => typeof value === "object" && value !== null && !Array.
 function platformKey(platform = process.platform, arch = process.arch) {
   if (platform === "darwin" && arch === "arm64") return "darwin-arm64";
   if (platform === "linux" && arch === "x64") return "linux-x64-gnu";
+  if (platform === "win32" && arch === "x64") return "win32-x64";
   return void 0;
 }
 var platformLabel = (platform = process.platform, arch = process.arch) => `${platform}-${arch}`;
@@ -21597,13 +21598,13 @@ function parseBakuPin(raw) {
   }
   const targets = {};
   for (const [key, value] of Object.entries(raw.targets)) {
-    if (key !== "darwin-arm64" && key !== "linux-x64-gnu") continue;
+    if (key !== "darwin-arm64" && key !== "linux-x64-gnu" && key !== "win32-x64") continue;
     if (!isRecord(value)) throw bakuError("INSTALL_FAILED", `manifest/baku.json target ${key} is invalid.`, "Reinstall baku-plugin.");
     const { target, archive, format, url: url2, fallbackUrl, archiveBytes, archiveSha256, rootDir, executables } = value;
     if (typeof target !== "string" || typeof archive !== "string" || archive.includes("/") || typeof rootDir !== "string" || rootDir.includes("/")) {
       throw bakuError("INSTALL_FAILED", `manifest/baku.json target ${key} has bad names.`, "Reinstall baku-plugin.");
     }
-    if (format !== "tar.xz" && format !== "tar.zst") {
+    if (format !== "tar.xz" && format !== "tar.zst" && format !== "zip") {
       throw bakuError("INSTALL_FAILED", `manifest/baku.json target ${key} has unsupported format.`, "Reinstall baku-plugin.");
     }
     if (typeof archiveBytes !== "number" || !Number.isInteger(archiveBytes) || archiveBytes <= 0 || typeof archiveSha256 !== "string" || !HEX64.test(archiveSha256)) {
@@ -21750,15 +21751,26 @@ async function installBaku(options) {
       if (target.fallbackUrl === void 0) throw firstError;
       await fetchToFile(target.fallbackUrl, archivePath, target.archiveBytes, target.archiveSha256, fetchImpl, options.signal);
     }
-    const tarArgs = target.format === "tar.zst" ? ["--zstd", "-xf", archivePath, "-C", stage] : ["-xJf", archivePath, "-C", stage];
-    execFileSync("tar", tarArgs, { stdio: "pipe" });
     const unpacked = join2(stage, target.rootDir);
+    if (target.format === "zip") {
+      await mkdir(unpacked, { recursive: true });
+      if (process.platform === "win32") {
+        execFileSync("tar", ["-xf", archivePath, "-C", unpacked], { stdio: "pipe" });
+      } else {
+        execFileSync("unzip", ["-q", "-o", archivePath, "-d", unpacked], { stdio: "pipe" });
+      }
+    } else {
+      const tarArgs = target.format === "tar.zst" ? ["--zstd", "-xf", archivePath, "-C", stage] : ["-xJf", archivePath, "-C", stage];
+      execFileSync("tar", tarArgs, { stdio: "pipe" });
+    }
     const verified = verifyTargetDir(unpacked, target);
     if (!verified.ok) {
       throw bakuError("BINARY_UNVERIFIED", `unpacked Baku failed verification (${verified.reason}).`, "Retry /baku-install.");
     }
-    await chmod(join2(unpacked, target.executables.ba.relPath), 493);
-    await chmod(join2(unpacked, target.executables["ba-daemon"].relPath), 493);
+    if (process.platform !== "win32") {
+      await chmod(join2(unpacked, target.executables.ba.relPath), 493);
+      await chmod(join2(unpacked, target.executables["ba-daemon"].relPath), 493);
+    }
     const missingLibs = checkLinuxMissingLibs(join2(unpacked, target.executables["ba-daemon"].relPath));
     if (missingLibs.length > 0) {
       throw bakuError(
@@ -21785,11 +21797,16 @@ function defaultCacheRoot(env = process.env, home = homedir2(), platform = proce
   const base = env.XDG_CACHE_HOME ?? (platform === "darwin" ? join3(home, "Library", "Caches") : join3(home, ".cache"));
   return join3(base, "baku-plugin");
 }
-function checkExecutable(filePath) {
+function checkExecutable(filePath, platform = process.platform) {
   const stat = lstatSync2(filePath);
-  const mode = stat.mode & 4095;
-  if (!stat.isFile() || (mode & 64) === 0 || (mode & 18) !== 0) {
-    throw bakuError("BINARY_UNVERIFIED", `the binary at ${filePath} is not a safe executable (mode ${mode.toString(8)}).`, "Run /baku-install or fix file permissions.");
+  if (!stat.isFile()) {
+    throw bakuError("BINARY_UNVERIFIED", `the binary at ${filePath} is not a regular file.`, "Run /baku-install or fix file permissions.");
+  }
+  if (platform !== "win32") {
+    const mode = stat.mode & 4095;
+    if ((mode & 64) === 0 || (mode & 18) !== 0) {
+      throw bakuError("BINARY_UNVERIFIED", `the binary at ${filePath} is not a safe executable (mode ${mode.toString(8)}).`, "Run /baku-install or fix file permissions.");
+    }
   }
   return filePath;
 }
@@ -21798,19 +21815,20 @@ function pinMatch(baPath, target) {
   const root = dirname3(dirname3(realpathSync(baPath)));
   return verifyTargetDir(root, target).ok;
 }
-function existingUserBaku(env, home, target) {
+function existingUserBaku(env, home, target, platform = process.platform) {
   if (target === void 0) return void 0;
+  const exe = platform === "win32" ? "ba.exe" : "ba";
   const candidates = [
-    env.BAKU_PREFIX ? join3(env.BAKU_PREFIX, "current", "bin", "ba") : void 0,
-    join3(home, ".local", "bin", "ba"),
-    "/workspaces/cache/baku/current/bin/ba"
+    env.BAKU_PREFIX ? join3(env.BAKU_PREFIX, "current", "bin", exe) : void 0,
+    join3(home, ".local", "bin", exe),
+    platform === "win32" ? void 0 : "/workspaces/cache/baku/current/bin/ba"
   ].filter((entry) => entry !== void 0);
   for (const candidate of candidates) {
     if (!existsSync3(candidate)) continue;
     try {
       const resolved = realpathSync(candidate);
       if (pinMatch(resolved, target)) {
-        checkExecutable(resolved);
+        checkExecutable(resolved, platform);
         return resolved;
       }
     } catch {
@@ -21834,7 +21852,7 @@ async function resolveBinary(input) {
     if (!existsSync3(chosen)) {
       throw bakuError("BINARY_MISSING", `the configured ba binary at ${chosen} does not exist.`, 'Fix the "path" option, or remove it to use the pinned release.');
     }
-    checkExecutable(realpathSync(chosen));
+    checkExecutable(realpathSync(chosen), platform);
     const matched = verify2 && pinMatch(chosen, target);
     return {
       path: chosen,
@@ -21853,7 +21871,7 @@ async function resolveBinary(input) {
     if (!existsSync3(chosen)) {
       throw bakuError("BINARY_MISSING", `BAKU_BIN points at ${chosen}, which does not exist.`, "Unset BAKU_BIN or point it at an existing ba executable.");
     }
-    checkExecutable(realpathSync(chosen));
+    checkExecutable(realpathSync(chosen), platform);
     const matched = verify2 && pinMatch(chosen, target);
     return {
       path: chosen,
@@ -21874,7 +21892,7 @@ async function resolveBinary(input) {
     const checked2 = verifyTargetDir(cachedRoot, target);
     if (checked2.ok) {
       return {
-        path: checkExecutable(checked2.baPath),
+        path: checkExecutable(checked2.baPath, platform),
         version: pin.version,
         source: "package",
         verified: true,
@@ -21901,7 +21919,7 @@ async function resolveBinary(input) {
       };
     }
   }
-  const userInstalled = existingUserBaku(env, home, target);
+  const userInstalled = existingUserBaku(env, home, target, platform);
   if (userInstalled !== void 0) {
     return {
       path: userInstalled,
@@ -21927,7 +21945,7 @@ async function resolveBinary(input) {
     ...input.signal ? { signal: input.signal } : {}
   });
   return {
-    path: checkExecutable(installed2.baPath),
+    path: checkExecutable(installed2.baPath, platform),
     version: pin.version,
     source: "package",
     verified: true,
@@ -21959,15 +21977,31 @@ async function readLiveStatus(bin, session, runtimeDir, timeoutMs = 5e3) {
   const env = runtimeDir ? { BAKU_RUNTIME_DIR: runtimeDir } : {};
   const listRes = await runCli(bin, ["daemon", "list"], env, timeoutMs);
   let daemons = [];
+  let listBlenderVersion = null;
+  let listGpu = null;
   if (listRes.ok && listRes.stdout) {
     try {
       const parsed = JSON.parse(listRes.stdout);
       if (Array.isArray(parsed.sessions)) {
-        daemons = parsed.sessions.filter((entry) => typeof entry === "object" && entry !== null).map((entry) => ({
+        const entries = parsed.sessions.filter((entry) => typeof entry === "object" && entry !== null);
+        daemons = entries.map((entry) => ({
           sessionId: String(entry.session_id ?? entry.session ?? "unknown"),
           ...typeof entry.pid === "number" ? { pid: entry.pid } : {},
           ...typeof entry.idle_seconds === "number" ? { idleSeconds: entry.idle_seconds } : {}
         }));
+        const first = entries.find((entry) => entry.running === true) ?? entries[0];
+        if (first) {
+          if (typeof first.blender_version === "string") listBlenderVersion = first.blender_version;
+          if (typeof first.gpu === "object" && first.gpu !== null) {
+            const g = first.gpu;
+            listGpu = {
+              enabled: g.enabled === true,
+              backend: typeof g.backend === "string" ? g.backend : null,
+              cyclesDevice: typeof g.cycles_device === "string" ? g.cycles_device : null,
+              reason: typeof g.reason === "string" ? g.reason : null
+            };
+          }
+        }
       }
     } catch {
       return { daemons: [], sessionRunning: false, blenderVersion: null, gpu: null, reason: "could not parse ba daemon list" };
@@ -21982,19 +22016,19 @@ async function readLiveStatus(bin, session, runtimeDir, timeoutMs = 5e3) {
       return {
         daemons,
         sessionRunning: true,
-        blenderVersion: typeof ping.blender_version === "string" ? ping.blender_version : null,
+        blenderVersion: typeof ping.blender_version === "string" ? ping.blender_version : listBlenderVersion,
         gpu: ping.gpu ? {
           enabled: ping.gpu.enabled === true,
           backend: typeof ping.gpu.backend === "string" ? ping.gpu.backend : null,
           cyclesDevice: typeof ping.gpu.cycles_device === "string" ? ping.gpu.cycles_device : null,
           reason: typeof ping.gpu.reason === "string" ? ping.gpu.reason : null
-        } : null
+        } : listGpu
       };
     } catch {
-      return { daemons, sessionRunning: false, blenderVersion: null, gpu: null, reason: "could not parse session.ping" };
+      return { daemons, sessionRunning: daemons.length > 0, blenderVersion: listBlenderVersion, gpu: listGpu, reason: "could not parse session.ping" };
     }
   }
-  return { daemons, sessionRunning: false, blenderVersion: null, gpu: null };
+  return { daemons, sessionRunning: daemons.length > 0, blenderVersion: listBlenderVersion, gpu: listGpu };
 }
 async function stopAllDaemons(bin, runtimeDir, timeoutMs = 1e4) {
   const env = runtimeDir ? { BAKU_RUNTIME_DIR: runtimeDir } : {};
@@ -22341,7 +22375,7 @@ function registerDoctorCommand(ctx, provider) {
         const binary = provider.binary;
         const live = await provider.live(true);
         const probed = binary ? await probeVersion(binary.path) : { version: null, tested: false };
-        const missingLibs = binary ? checkLinuxMissingLibs(join4(dirname4(binary.path), "ba-daemon")) : [];
+        const missingLibs = binary ? checkLinuxMissingLibs(join4(dirname4(binary.path), binary.path.toLowerCase().endsWith(".exe") ? "ba-daemon.exe" : "ba-daemon")) : [];
         const text3 = renderDoctor({
           ...binary ? { binary } : {},
           host: provider.host,

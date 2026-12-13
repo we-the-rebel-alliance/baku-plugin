@@ -1,54 +1,76 @@
 {
   "schema": 1,
   "app": "baku",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "channel": "stable",
   "manifest": "https://anoma.ly/release/baku/cli/stable.json",
   "upstream": "https://github.com/anomalyco/baku",
   "licence": "GPL-3.0-or-later",
-  "pinnedAt": "2026-12-12T05:50:19Z",
+  "pinnedAt": "2026-12-13T16:21:13Z",
   "targets": {
     "darwin-arm64": {
       "target": "darwin-arm64",
-      "archive": "baku-0.5.1-darwin-arm64.tar.xz",
+      "archive": "baku-0.6.0-darwin-arm64.tar.xz",
       "format": "tar.xz",
-      "url": "https://github.com/anomalyco/baku/releases/download/v0.5.1/baku-0.5.1-darwin-arm64.tar.xz",
-      "fallbackUrl": "https://anoma.ly/release/baku/files/a809d994222cfa26861dd0f6f3ea7e230b22d4582f5104a385bf01cc2a00b14c/baku-0.5.1-darwin-arm64.tar.xz",
-      "archiveBytes": 194235824,
-      "archiveSha256": "a809d994222cfa26861dd0f6f3ea7e230b22d4582f5104a385bf01cc2a00b14c",
-      "rootDir": "baku-0.5.1-darwin-arm64",
+      "url": "https://github.com/anomalyco/baku/releases/download/v0.6.0/baku-0.6.0-darwin-arm64.tar.xz",
+      "fallbackUrl": "https://anoma.ly/release/baku/files/c510551d3a95f6fda97b01c07eecbf977d87c73f8168226df780b43e6d285a43/baku-0.6.0-darwin-arm64.tar.xz",
+      "archiveBytes": 194915320,
+      "archiveSha256": "c510551d3a95f6fda97b01c07eecbf977d87c73f8168226df780b43e6d285a43",
+      "rootDir": "baku-0.6.0-darwin-arm64",
       "executables": {
         "ba": {
           "relPath": "bin/ba",
-          "bytes": 4472816,
-          "sha256": "64062a7bf5b243dc6901892e12c6d5dff75dfc2e081c704db5a1da1424d061fc"
+          "bytes": 5784736,
+          "sha256": "575292508ddcb8ead1997aea2c6f28cede51bb4202614662fbdd9452e7ea43c9"
         },
         "ba-daemon": {
           "relPath": "bin/ba-daemon",
-          "bytes": 16300448,
-          "sha256": "2c2bf85c33a082948491631faced518c1381ebc70e07d28410215a62ac99c5cb"
+          "bytes": 17978704,
+          "sha256": "82648de88047088128a841b7979ec8a9458a11828aeae949136f87648a958371"
         }
       }
     },
     "linux-x64-gnu": {
       "target": "linux-x64",
-      "archive": "baku-0.5.1-linux-x64.tar.zst",
+      "archive": "baku-0.6.0-linux-x64.tar.zst",
       "format": "tar.zst",
-      "url": "https://github.com/anomalyco/baku/releases/download/v0.5.1/baku-0.5.1-linux-x64.tar.zst",
-      "fallbackUrl": "https://anoma.ly/release/baku/files/d562c4a528cefd33eb1f56c62f3581f168c1e1d008812ebcebd342edfb06f6ca/baku-0.5.1-linux-x64.tar.zst",
-      "archiveBytes": 316338132,
-      "archiveSha256": "d562c4a528cefd33eb1f56c62f3581f168c1e1d008812ebcebd342edfb06f6ca",
-      "rootDir": "baku-0.5.1-linux-x64",
+      "url": "https://github.com/anomalyco/baku/releases/download/v0.6.0/baku-0.6.0-linux-x64.tar.zst",
+      "fallbackUrl": "https://anoma.ly/release/baku/files/22701950539b75bafec0cae99d4ede942c3465693bddd0935493ddf4956de2ff/baku-0.6.0-linux-x64.tar.zst",
+      "archiveBytes": 335177203,
+      "archiveSha256": "22701950539b75bafec0cae99d4ede942c3465693bddd0935493ddf4956de2ff",
+      "rootDir": "baku-0.6.0-linux-x64",
       "executables": {
         "ba": {
           "relPath": "bin/ba",
-          "bytes": 5535512,
-          "sha256": "1e61e9c95d30b51998918a1ba52b76cc64c5549bd667d61a169da1db35d7bb53"
+          "bytes": 7182880,
+          "sha256": "624b94988ba48103df9bda079e50669d3ababc02b5215eb23bf24623aed1dcde"
         },
         "ba-daemon": {
           "relPath": "bin/ba-daemon",
-          "bytes": 19509936,
-          "sha256": "673d4860c6dd21464256583144caf4502f6332ba6010ec058593d6ffa41fa4a1"
+          "bytes": 21587264,
+          "sha256": "5f31fbe5061a4abf881f990fc9ca22c0707669e9e8cb10dc530e457910653265"
+        }
+      }
+    },
+    "win32-x64": {
+      "target": "windows-x64",
+      "archive": "baku-0.6.0-windows-x64.zip",
+      "format": "zip",
+      "url": "https://github.com/anomalyco/baku/releases/download/v0.6.0/baku-0.6.0-windows-x64.zip",
+      "fallbackUrl": "https://anoma.ly/release/baku/files/8bbd2690977efcfd2f10b0c4c87a0e2507cfe9baf78a627f28b2046f4aa2b2ff/baku-0.6.0-windows-x64.zip",
+      "archiveBytes": 314037244,
+      "archiveSha256": "8bbd2690977efcfd2f10b0c4c87a0e2507cfe9baf78a627f28b2046f4aa2b2ff",
+      "rootDir": "baku-0.6.0-windows-x64",
+      "executables": {
+        "ba": {
+          "relPath": "bin/ba.exe",
+          "bytes": 8704440,
+          "sha256": "f7c588baf5c782dc677c9938ab226a0c340c0b6910317bf40304c1afbcc94a2e"
+        },
+        "ba-daemon": {
+          "relPath": "bin/ba-daemon.exe",
+          "bytes": 20855736,
+          "sha256": "739d7dcb9eb82f3963e767a25f14ce24703c554ef6e491d989e30d6e6f309ca6"
         }
       }
     }
