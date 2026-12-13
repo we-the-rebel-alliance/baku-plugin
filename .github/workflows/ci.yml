@@ -18,12 +18,13 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
+  # `install` stays off while this repository is private: reusable-plugin-ci's install smoke test fetches github:<repo>
+  # without credentials. Switch `install: true` and `runner: boxd-public` when making the repository public.
   plugin:
     name: plugin
     uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@9845d9676dc7424f09171cec82ebefa97e77b88a
     with:
       runner: boxd
-      install: true
 
   suite:
     name: suite
@@ -79,10 +80,42 @@ jobs:
           package-manager-cache: false
       - run: node scripts/brand-guard.mjs
 
+  docs:
+    name: docs
+    runs-on: boxd
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned docs tools
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/docs"
+          "$RUNNER_TEMP/docs/bin/pip" install --disable-pip-version-check -r docs/requirements.txt
+          echo "$RUNNER_TEMP/docs/bin" >> "$GITHUB_PATH"
+      - name: Build the site and verify self-hosted fonts
+        run: |
+          set -euo pipefail
+          mkdocs build --strict --site-dir "$RUNNER_TEMP/site"
+          for file in OpenMono-Regular.woff2 OpenMono-Italic.woff2 OpenMono-SemiBold.woff2 OpenMono-Bold.woff2; do
+            test -f "$RUNNER_TEMP/site/fonts/openmono/${file}"
+          done
+          test -f "$RUNNER_TEMP/site/fonts/openmono/OFL.txt"
+          test -f "$RUNNER_TEMP/site/fonts/inter/InterVariable.woff2"
+          test -f "$RUNNER_TEMP/site/fonts/inter/InterVariable-Italic.woff2"
+          test -f "$RUNNER_TEMP/site/fonts/inter/OFL.txt"
+          grep -q -- '--md-code-font: "OpenMono"' "$RUNNER_TEMP/site/stylesheets/extra.css"
+          grep -q -- '--md-text-font: "Inter"' "$RUNNER_TEMP/site/stylesheets/extra.css"
+          if grep -rIlE 'fonts\.googleapis\.com|fonts\.gstatic\.com' "$RUNNER_TEMP/site"; then
+            echo "the built site asks a font host" >&2
+            exit 1
+          fi
+
   ci:
     name: ci
     if: always()
-    needs: [plugin, suite, brand]
+    needs: [plugin, suite, brand, docs]
     runs-on: boxd
     timeout-minutes: 5
     steps:
