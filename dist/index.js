@@ -21548,7 +21548,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 // src/version.ts
-var VERSION = "0.0.1";
+var VERSION = "0.0.2";
 
 // src/provider/native.ts
 var HEX64 = /^[a-f0-9]{64}$/;
@@ -22397,7 +22397,7 @@ function registerStopDaemonsCommand(ctx, provider) {
           await ctx.session.synthetic({ sessionID, text: text4, description: "Stop Baku daemons", resume: false });
           return;
         }
-        const stopped = await stopAllDaemons(binary.path, provider.options?.runtimeDir);
+        const stopped = await stopAllDaemons(binary.path, provider.runtimeDir);
         const text3 = stopped.ok ? `Stopped Baku daemons. ${stopped.output || "No running daemons remained."}` : errorText("DAEMON_UNAVAILABLE", `Could not stop Baku daemons (${shortReason(stopped.output) ?? "unknown error"}).`, "Run /baku-doctor.");
         await ctx.session.synthetic({ sessionID, text: text3, description: "Stop Baku daemons", resume: false });
       }
@@ -22547,7 +22547,19 @@ function parseOptions(raw) {
 }
 
 // src/provider/server.ts
+import { createHash as createHash5 } from "node:crypto";
+import { homedir as homedir3 } from "node:os";
 import { join as join6 } from "node:path";
+var MAX_SOCKET_BYTES = 96;
+function resolveRuntimeDir(optionRuntimeDir, env = process.env, home = homedir3(), platform = process.platform, uid = typeof process.getuid === "function" ? process.getuid() : void 0) {
+  if (optionRuntimeDir !== void 0) return optionRuntimeDir;
+  if (env.BAKU_RUNTIME_DIR !== void 0 && env.BAKU_RUNTIME_DIR !== "") return void 0;
+  if (platform === "win32") return void 0;
+  const sampleSocket = join6(home, ".baku", "s", "0123456789abcdef.sock");
+  if (Buffer.byteLength(sampleSocket) <= MAX_SOCKET_BYTES) return void 0;
+  const hash2 = createHash5("sha256").update(`${uid ?? ""}\0${home}`).digest("hex").slice(0, 12);
+  return join6("/tmp", `baku-${hash2}`);
+}
 var wrapperPath = () => join6(packageRoot, "bin", "mcp.mjs");
 function serverCommand(info, options) {
   const pinnedArgs = info.pinnedBaSha256 !== void 0 && info.pinnedDaemonSha256 !== void 0 ? ["--pinned", info.pinnedBaSha256, info.pinnedDaemonSha256] : [];
@@ -22625,6 +22637,7 @@ async function createProvider(ctx, manifest2, parsed) {
   const options = parsed.ok ? parsed.options : void 0;
   const level = options?.access ?? "all";
   const cacheRoot = options?.installDir ?? defaultCacheRoot();
+  const runtimeDir = resolveRuntimeDir(options?.runtimeDir);
   const problems = /* @__PURE__ */ new Map();
   if (!parsed.ok) problems.set("options", parsed.problem);
   const setProblem = (area) => (problem) => void (problem ? problems.set(area, problem) : problems.delete(area));
@@ -22649,22 +22662,23 @@ async function createProvider(ctx, manifest2, parsed) {
           }
         }
       });
-      probe = await probeVersion(binary.path, serverEnvironment(options));
+      probe = await probeVersion(binary.path, serverEnvironment({ runtimeDir }));
     } catch (error2) {
       binaryProblem = error2 instanceof Error && "code" in error2 ? error2.message : errorText("BINARY_MISSING", reasonOf2(error2), "Run /baku-install, then restart OpenCode.");
     }
   }
-  const entry = options !== void 0 && binary !== void 0 ? { command: serverCommand(binary, options), environment: serverEnvironment(options) } : void 0;
+  const entry = options !== void 0 && binary !== void 0 ? { command: serverCommand(binary, options), environment: serverEnvironment({ runtimeDir }) } : void 0;
   const serverRegistration = await registerServer(ctx.mcp, entry, (recorded, problem) => {
     source2 = recorded;
     setProblem("server")(problem);
   });
-  const live = cachedLive(binary?.path, options?.session ?? "main", options?.runtimeDir);
+  const live = cachedLive(binary?.path, options?.session ?? "main", runtimeDir);
   return {
     options,
     host: host2,
     binary,
     cacheRoot,
+    runtimeDir,
     live,
     problems: () => [...binaryProblem ? [binaryProblem] : [], ...problems.values()],
     report: async (unguardedAgents2, extraProblems = []) => {

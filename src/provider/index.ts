@@ -15,7 +15,7 @@ import {
   type BakuProbe,
   type BinaryInfo,
 } from "./binary.js"
-import { registerServer, serverCommand, serverEnvironment, type ServerSource } from "./server.js"
+import { registerServer, resolveRuntimeDir, serverCommand, serverEnvironment, type ServerSource } from "./server.js"
 
 function cachedLive(bin: string | undefined, session: string, runtimeDir?: string) {
   let value: { at: number; live: BakuLiveStatus } | undefined
@@ -35,6 +35,7 @@ export interface BakuProvider {
   readonly host: HostCheck
   readonly binary: BinaryInfo | undefined
   readonly cacheRoot: string
+  readonly runtimeDir: string | undefined
   readonly report: (unguardedAgents: readonly string[], extraProblems?: readonly string[]) => Promise<Report>
   readonly live: (force?: boolean) => Promise<BakuLiveStatus>
   readonly problems: () => readonly string[]
@@ -46,6 +47,7 @@ export async function createProvider(ctx: Plugin.Context, manifest: Manifest, pa
   const options = parsed.ok ? parsed.options : undefined
   const level = options?.access ?? "all"
   const cacheRoot = options?.installDir ?? defaultCacheRoot()
+  const runtimeDir = resolveRuntimeDir(options?.runtimeDir)
   const problems = new Map<string, string>()
   if (!parsed.ok) problems.set("options", parsed.problem)
   const setProblem = (area: string) => (problem: string | undefined) => void (problem ? problems.set(area, problem) : problems.delete(area))
@@ -72,7 +74,7 @@ export async function createProvider(ctx: Plugin.Context, manifest: Manifest, pa
           }
         },
       })
-      probe = await probeVersion(binary.path, serverEnvironment(options))
+      probe = await probeVersion(binary.path, serverEnvironment({ runtimeDir }))
     } catch (error) {
       binaryProblem = error instanceof Error && "code" in error ? error.message : errorText("BINARY_MISSING", reasonOf(error), "Run /baku-install, then restart OpenCode.")
     }
@@ -80,7 +82,7 @@ export async function createProvider(ctx: Plugin.Context, manifest: Manifest, pa
 
   const entry =
     options !== undefined && binary !== undefined
-      ? { command: serverCommand(binary, options), environment: serverEnvironment(options) }
+      ? { command: serverCommand(binary, options), environment: serverEnvironment({ runtimeDir }) }
       : undefined
 
   const serverRegistration = await registerServer(ctx.mcp, entry, (recorded, problem) => {
@@ -88,13 +90,14 @@ export async function createProvider(ctx: Plugin.Context, manifest: Manifest, pa
     setProblem("server")(problem)
   })
 
-  const live = cachedLive(binary?.path, options?.session ?? "main", options?.runtimeDir)
+  const live = cachedLive(binary?.path, options?.session ?? "main", runtimeDir)
 
   return {
     options,
     host,
     binary,
     cacheRoot,
+    runtimeDir,
     live,
     problems: () => [...(binaryProblem ? [binaryProblem] : []), ...problems.values()],
     report: async (unguardedAgents, extraProblems = []) => {

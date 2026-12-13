@@ -168,7 +168,7 @@ export function registerStopDaemonsCommand(ctx: CommandContext, provider: BakuPr
           await ctx.session.synthetic({ sessionID, text, description: "Stop Baku daemons", resume: false })
           return
         }
-        const stopped = await stopAllDaemons(binary.path, provider.options?.runtimeDir)
+        const stopped = await stopAllDaemons(binary.path, provider.runtimeDir)
         const text = stopped.ok
           ? `Stopped Baku daemons. ${stopped.output || "No running daemons remained."}`
           : errorText("DAEMON_UNAVAILABLE", `Could not stop Baku daemons (${shortReason(stopped.output) ?? "unknown error"}).`, "Run /baku-doctor.")
