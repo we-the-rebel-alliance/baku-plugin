@@ -1,0 +1,7 @@
+node_modules/
+release/
+site/
+.venv/
+.cache/
+*.tgz
+.DS_Store
