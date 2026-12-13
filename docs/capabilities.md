@@ -1,6 +1,6 @@
 # Capabilities
 
-`baku-plugin` registers `status` and `report` directly through `plugin-contract/register` and passes Baku's 37 `ba mcp` tools through under the `baku` MCP server namespace.
+`baku-plugin` registers `status` and `report` directly through `plugin-contract/register` and passes Baku's 36 `ba mcp` tools through under the `baku` MCP server namespace.
 
 <!-- generated:capabilities -->
 ### Methods
@@ -11,7 +11,6 @@
 | `report` | read | none | none |
 | `mcp:ba_describe` | read | none | none |
 | `mcp:ba_session_use` | write | none | none |
-| `mcp:session_list` | read | none | none |
 | `mcp:session_ping` | read | none | none |
 | `mcp:session_info` | read | none | none |
 | `mcp:session_open` | write | none | none |

@@ -23,6 +23,12 @@ describe("manifest", () => {
     for (const tool of liveTools.tools) {
       expect(manifest.methods[`mcp:${tool.name}`], tool.name).toBeDefined()
     }
+    const mcpNames = Object.keys(manifest.methods)
+      .filter((name) => name.startsWith("mcp:"))
+      .map((name) => name.slice(4))
+      .sort()
+    const liveNames = liveTools.tools.map((tool) => tool.name).sort()
+    expect(mcpNames).toEqual(liveNames)
     expect(manifest.methods["mcp:script_run"]?.class).toBe("admin")
     expect(manifest.methods["mcp:render_frame"]?.class).toBe("export")
     expect(manifest.methods["mcp:asset_export"]?.class).toBe("export")
