@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "app": "baku",
+  "version": "0.5.1",
+  "channel": "stable",
+  "manifest": "https://anoma.ly/release/baku/cli/stable.json",
+  "upstream": "https://github.com/anomalyco/baku",
+  "licence": "GPL-3.0-or-later",
+  "pinnedAt": "2026-12-12T05:50:19Z",
+  "targets": {
+    "darwin-arm64": {
+      "target": "darwin-arm64",
+      "archive": "baku-0.5.1-darwin-arm64.tar.xz",
+      "format": "tar.xz",
+      "url": "https://github.com/anomalyco/baku/releases/download/v0.5.1/baku-0.5.1-darwin-arm64.tar.xz",
+      "fallbackUrl": "https://anoma.ly/release/baku/files/a809d994222cfa26861dd0f6f3ea7e230b22d4582f5104a385bf01cc2a00b14c/baku-0.5.1-darwin-arm64.tar.xz",
+      "archiveBytes": 194235824,
+      "archiveSha256": "a809d994222cfa26861dd0f6f3ea7e230b22d4582f5104a385bf01cc2a00b14c",
+      "rootDir": "baku-0.5.1-darwin-arm64",
+      "executables": {
+        "ba": {
+          "relPath": "bin/ba",
+          "bytes": 4472816,
+          "sha256": "64062a7bf5b243dc6901892e12c6d5dff75dfc2e081c704db5a1da1424d061fc"
+        },
+        "ba-daemon": {
+          "relPath": "bin/ba-daemon",
+          "bytes": 16300448,
+          "sha256": "2c2bf85c33a082948491631faced518c1381ebc70e07d28410215a62ac99c5cb"
+        }
+      }
+    },
+    "linux-x64-gnu": {
+      "target": "linux-x64",
+      "archive": "baku-0.5.1-linux-x64.tar.zst",
+      "format": "tar.zst",
+      "url": "https://github.com/anomalyco/baku/releases/download/v0.5.1/baku-0.5.1-linux-x64.tar.zst",
+      "fallbackUrl": "https://anoma.ly/release/baku/files/d562c4a528cefd33eb1f56c62f3581f168c1e1d008812ebcebd342edfb06f6ca/baku-0.5.1-linux-x64.tar.zst",
+      "archiveBytes": 316338132,
+      "archiveSha256": "d562c4a528cefd33eb1f56c62f3581f168c1e1d008812ebcebd342edfb06f6ca",
+      "rootDir": "baku-0.5.1-linux-x64",
+      "executables": {
+        "ba": {
+          "relPath": "bin/ba",
+          "bytes": 5535512,
+          "sha256": "1e61e9c95d30b51998918a1ba52b76cc64c5549bd667d61a169da1db35d7bb53"
+        },
+        "ba-daemon": {
+          "relPath": "bin/ba-daemon",
+          "bytes": 19509936,
+          "sha256": "673d4860c6dd21464256583144caf4502f6332ba6010ec058593d6ffa41fa4a1"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,133 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+  merge_group:
+
+permissions:
+  contents: read
+
+env:
+  NODE_EXTRA_CA_CERTS: /etc/ssl/certs/ca-certificates.crt
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  # `install` stays off while this repository is private: reusable-plugin-ci's install smoke test fetches github:<repo>
+  # without credentials. Switch `install: true` and `runner: boxd-public` when making the repository public.
+  plugin:
+    name: plugin
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@9845d9676dc7424f09171cec82ebefa97e77b88a
+    with:
+      runner: boxd
+
+  suite:
+    name: suite
+    runs-on: boxd
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Bun 1.4.5, from the runner or the pinned installer
+        env:
+          BUN_VERSION: 1.4.5
+        run: |
+          set -euo pipefail
+          at_least_pin() {
+            test "$(printf '%s\n%s\n' "$BUN_VERSION" "$1" | sort -V | head -n 1)" = "$BUN_VERSION"
+          }
+          install_pin() {
+            echo "Installing bun v$BUN_VERSION from bun.sh."
+            curl -fsSL https://bun.sh/install | bash -s -- "bun-v$BUN_VERSION"
+            export PATH="${BUN_INSTALL:-$HOME/.bun}/bin:$PATH"
+            echo "${BUN_INSTALL:-$HOME/.bun}/bin" >>"$GITHUB_PATH"
+          }
+          if ! command -v bun >/dev/null 2>&1; then
+            install_pin
+          elif ! at_least_pin "$(bun --version)"; then
+            install_pin
+          fi
+          bun --version
+      - name: Fetch the contract over HTTPS
+        run: git config --local url."https://github.com/".insteadOf "ssh://git@github.com/"
+      - run: npm ci --ignore-scripts
+      - name: Restore the MCP wrapper's executable bit
+        run: chmod +x bin/mcp.mjs
+      - run: npm run test:pack
+      - run: npm run test:host
+
+  brand:
+    name: brand
+    runs-on: boxd
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node scripts/brand-guard.mjs
+
+  docs:
+    name: docs
+    runs-on: boxd
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned docs tools
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/docs"
+          "$RUNNER_TEMP/docs/bin/pip" install --disable-pip-version-check -r docs/requirements.txt
+          echo "$RUNNER_TEMP/docs/bin" >> "$GITHUB_PATH"
+      - name: Build the site and verify self-hosted fonts
+        run: |
+          set -euo pipefail
+          mkdocs build --strict --site-dir "$RUNNER_TEMP/site"
+          for file in OpenMono-Regular.woff2 OpenMono-Italic.woff2 OpenMono-SemiBold.woff2 OpenMono-Bold.woff2; do
+            test -f "$RUNNER_TEMP/site/fonts/openmono/${file}"
+          done
+          test -f "$RUNNER_TEMP/site/fonts/openmono/OFL.txt"
+          test -f "$RUNNER_TEMP/site/fonts/inter/InterVariable.woff2"
+          test -f "$RUNNER_TEMP/site/fonts/inter/InterVariable-Italic.woff2"
+          test -f "$RUNNER_TEMP/site/fonts/inter/OFL.txt"
+          grep -q -- '--md-code-font: "OpenMono"' "$RUNNER_TEMP/site/stylesheets/extra.css"
+          grep -q -- '--md-text-font: "Inter"' "$RUNNER_TEMP/site/stylesheets/extra.css"
+          if grep -rIlE 'fonts\.googleapis\.com|fonts\.gstatic\.com' "$RUNNER_TEMP/site"; then
+            echo "the built site asks a font host" >&2
+            exit 1
+          fi
+
+  ci:
+    name: ci
+    if: always()
+    needs: [plugin, suite, brand, docs]
+    runs-on: boxd
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          set -euo pipefail
+          echo "The jobs ended: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "A job did not pass: $result"
+              exit 1
+            fi
+          done
