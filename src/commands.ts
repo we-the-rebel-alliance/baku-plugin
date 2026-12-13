@@ -110,7 +110,9 @@ export function registerDoctorCommand(ctx: CommandContext, provider: BakuProvide
         const binary = provider.binary
         const live = await provider.live(true)
         const probed = binary ? await probeVersion(binary.path) : { version: null, tested: false }
-        const missingLibs = binary ? checkLinuxMissingLibs(join(dirname(binary.path), "ba-daemon")) : []
+        const missingLibs = binary
+          ? checkLinuxMissingLibs(join(dirname(binary.path), binary.path.toLowerCase().endsWith(".exe") ? "ba-daemon.exe" : "ba-daemon"))
+          : []
         const text = renderDoctor({
           ...(binary ? { binary } : {}),
           host: provider.host,

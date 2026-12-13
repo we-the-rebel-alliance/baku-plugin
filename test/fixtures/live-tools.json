@@ -1,23 +1,24 @@
 {
-  "version": "0.5.1",
+  "version": "0.6.0",
   "tools": [
-    { "name": "asset_catalog", "readOnly": false },
+    { "name": "asset_catalog", "readOnly": true },
     { "name": "asset_export", "readOnly": true },
     { "name": "asset_library", "readOnly": true },
     { "name": "asset_load", "readOnly": false },
     { "name": "ba_describe", "readOnly": true },
-    { "name": "ba_session_use", "readOnly": false },
     { "name": "bake_clear", "readOnly": false },
     { "name": "bake_physics", "readOnly": false },
     { "name": "camera_fit", "readOnly": false },
     { "name": "camera_project", "readOnly": true },
     { "name": "config_get", "readOnly": true },
     { "name": "config_set", "readOnly": false },
+    { "name": "image_save", "readOnly": true },
     { "name": "job_cancel", "readOnly": false },
     { "name": "job_list", "readOnly": true },
     { "name": "job_status", "readOnly": true },
     { "name": "job_wait", "readOnly": true },
     { "name": "mesh_bmesh_ops", "readOnly": false },
+    { "name": "put", "readOnly": false },
     { "name": "render_contact_sheet", "readOnly": true },
     { "name": "render_frame", "readOnly": true },
     { "name": "render_sequence", "readOnly": true },
@@ -29,6 +30,7 @@
     { "name": "schema_search", "readOnly": true },
     { "name": "script_run", "readOnly": false },
     { "name": "session_info", "readOnly": true },
+    { "name": "session_list", "readOnly": true },
     { "name": "session_open", "readOnly": false },
     { "name": "session_ping", "readOnly": true },
     { "name": "session_reset", "readOnly": false },
@@ -36,6 +38,8 @@
     { "name": "session_shutdown", "readOnly": false },
     { "name": "snapshot_diff", "readOnly": true },
     { "name": "snapshot_restore", "readOnly": false },
-    { "name": "snapshot_save", "readOnly": false }
+    { "name": "snapshot_save", "readOnly": false },
+    { "name": "task", "readOnly": false },
+    { "name": "wait", "readOnly": true }
   ]
 }

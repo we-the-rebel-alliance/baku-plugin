@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@we-the-rebel-alliance/baku-plugin",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "private": true,
   "type": "module",
   "description": "Agent-first headless Blender 5.3 via Baku: warm daemon, Psychoscript, spatial queries, physics baking and Cycles/EEVEE rendering",
@@ -43,7 +43,7 @@
     "plugin": {
       "name": "baku",
       "title": "Baku",
-      "summary": "Headless Blender 5.3 via Baku: warm daemon, spatial queries, physics baking, Psychoscript and Cycles/EEVEE rendering. Load the baku skill first; inspect with baku_scene_inspect and baku_camera_project before rendering. Not for 2D charts: use charts.",
+      "summary": "Headless Blender 5.3 via Baku: pooled sessions, Psychoscript, spatial queries, bakes, tasks and Cycles/EEVEE rendering. Load the baku skill first; pass the session from baku_session_open or baku_session_reset to scene tools. Not for 2D charts: use charts.",
       "vendor": {
         "id": "anomaly",
         "name": "Anomaly",
@@ -124,7 +124,7 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
           "default": "main",
           "title": "Default session",
-          "description": "Initial Baku session name passed to ba mcp --session."
+          "description": "Default Baku session name for legacy MCP clients and status probes (OpenCode 2.4.5 uses per-call session IDs)."
         },
         "runtimeDir": {
           "type": "string",
@@ -153,8 +153,8 @@
         "class": "read",
         "accounts": "none"
       },
-      "mcp:ba_session_use": {
-        "class": "write",
+      "mcp:session_list": {
+        "class": "read",
         "accounts": "none"
       },
       "mcp:session_ping": {
@@ -261,6 +261,10 @@
         "class": "export",
         "accounts": "none"
       },
+      "mcp:image_save": {
+        "class": "export",
+        "accounts": "none"
+      },
       "mcp:schema_search": {
         "class": "read",
         "accounts": "none"
@@ -291,6 +295,18 @@
       },
       "mcp:job_cancel": {
         "class": "write",
+        "accounts": "none"
+      },
+      "mcp:task": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:put": {
+        "class": "write",
+        "accounts": "none"
+      },
+      "mcp:wait": {
+        "class": "read",
         "accounts": "none"
       }
     },

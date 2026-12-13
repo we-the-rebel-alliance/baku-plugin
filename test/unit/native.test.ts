@@ -10,8 +10,8 @@ describe("native pin", () => {
   test("reads and validates manifest/baku.json", () => {
     const pin = readBakuPin(root)
     expect(pin).toBeDefined()
-    expect(pin!.version).toBe("0.5.1")
-    expect(Object.keys(pin!.targets).sort()).toEqual(["darwin-arm64", "linux-x64-gnu"])
+    expect(pin!.version).toBe("0.6.0")
+    expect(Object.keys(pin!.targets).sort()).toEqual(["darwin-arm64", "linux-x64-gnu", "win32-x64"])
     for (const target of Object.values(pin!.targets)) {
       expect(target!.archiveSha256).toMatch(/^[a-f0-9]{64}$/)
       expect(target!.executables.ba.sha256).toMatch(/^[a-f0-9]{64}$/)
@@ -22,8 +22,9 @@ describe("native pin", () => {
   test("maps supported platforms and rejects unsupported ones", () => {
     expect(platformKey("darwin", "arm64")).toBe("darwin-arm64")
     expect(platformKey("linux", "x64")).toBe("linux-x64-gnu")
+    expect(platformKey("win32", "x64")).toBe("win32-x64")
     expect(platformKey("darwin", "x64")).toBeUndefined()
-    expect(platformKey("win32", "x64")).toBeUndefined()
+    expect(platformKey("linux", "arm64")).toBeUndefined()
   })
 
   test("rejects URLs outside anoma.ly and github.com", () => {

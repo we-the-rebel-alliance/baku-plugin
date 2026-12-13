@@ -8,7 +8,7 @@ import { pipeline } from "node:stream/promises"
 import { bakuError } from "../constants.js"
 import { VERSION } from "../version.js"
 
-type PlatformKey = "darwin-arm64" | "linux-x64-gnu"
+type PlatformKey = "darwin-arm64" | "linux-x64-gnu" | "win32-x64"
 
 interface ExecutablePin {
   readonly relPath: string
@@ -19,7 +19,7 @@ interface ExecutablePin {
 export interface TargetPin {
   readonly target: string
   readonly archive: string
-  readonly format: "tar.xz" | "tar.zst"
+  readonly format: "tar.xz" | "tar.zst" | "zip"
   readonly url: string
   readonly fallbackUrl?: string
   readonly archiveBytes: number
@@ -52,6 +52,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 export function platformKey(platform: string = process.platform, arch: string = process.arch): PlatformKey | undefined {
   if (platform === "darwin" && arch === "arm64") return "darwin-arm64"
   if (platform === "linux" && arch === "x64") return "linux-x64-gnu"
+  if (platform === "win32" && arch === "x64") return "win32-x64"
   return undefined
 }
 
@@ -96,13 +97,13 @@ export function parseBakuPin(raw: unknown): BakuPin {
   }
   const targets: Partial<Record<PlatformKey, TargetPin>> = {}
   for (const [key, value] of Object.entries(raw.targets)) {
-    if (key !== "darwin-arm64" && key !== "linux-x64-gnu") continue
+    if (key !== "darwin-arm64" && key !== "linux-x64-gnu" && key !== "win32-x64") continue
     if (!isRecord(value)) throw bakuError("INSTALL_FAILED", `manifest/baku.json target ${key} is invalid.`, "Reinstall baku-plugin.")
     const { target, archive, format, url, fallbackUrl, archiveBytes, archiveSha256, rootDir, executables } = value
     if (typeof target !== "string" || typeof archive !== "string" || archive.includes("/") || typeof rootDir !== "string" || rootDir.includes("/")) {
       throw bakuError("INSTALL_FAILED", `manifest/baku.json target ${key} has bad names.`, "Reinstall baku-plugin.")
     }
-    if (format !== "tar.xz" && format !== "tar.zst") {
+    if (format !== "tar.xz" && format !== "tar.zst" && format !== "zip") {
       throw bakuError("INSTALL_FAILED", `manifest/baku.json target ${key} has unsupported format.`, "Reinstall baku-plugin.")
     }
     if (typeof archiveBytes !== "number" || !Number.isInteger(archiveBytes) || archiveBytes <= 0 || typeof archiveSha256 !== "string" || !HEX64.test(archiveSha256)) {
@@ -268,15 +269,26 @@ export async function installBaku(options: {
       if (target.fallbackUrl === undefined) throw firstError
       await fetchToFile(target.fallbackUrl, archivePath, target.archiveBytes, target.archiveSha256, fetchImpl, options.signal)
     }
-    const tarArgs = target.format === "tar.zst" ? ["--zstd", "-xf", archivePath, "-C", stage] : ["-xJf", archivePath, "-C", stage]
-    execFileSync("tar", tarArgs, { stdio: "pipe" })
     const unpacked = join(stage, target.rootDir)
+    if (target.format === "zip") {
+      await mkdir(unpacked, { recursive: true })
+      if (process.platform === "win32") {
+        execFileSync("tar", ["-xf", archivePath, "-C", unpacked], { stdio: "pipe" })
+      } else {
+        execFileSync("unzip", ["-q", "-o", archivePath, "-d", unpacked], { stdio: "pipe" })
+      }
+    } else {
+      const tarArgs = target.format === "tar.zst" ? ["--zstd", "-xf", archivePath, "-C", stage] : ["-xJf", archivePath, "-C", stage]
+      execFileSync("tar", tarArgs, { stdio: "pipe" })
+    }
     const verified = verifyTargetDir(unpacked, target)
     if (!verified.ok) {
       throw bakuError("BINARY_UNVERIFIED", `unpacked Baku failed verification (${verified.reason}).`, "Retry /baku-install.")
     }
-    await chmod(join(unpacked, target.executables.ba.relPath), 0o755)
-    await chmod(join(unpacked, target.executables["ba-daemon"].relPath), 0o755)
+    if (process.platform !== "win32") {
+      await chmod(join(unpacked, target.executables.ba.relPath), 0o755)
+      await chmod(join(unpacked, target.executables["ba-daemon"].relPath), 0o755)
+    }
     const missingLibs = checkLinuxMissingLibs(join(unpacked, target.executables["ba-daemon"].relPath))
     if (missingLibs.length > 0) {
       throw bakuError(

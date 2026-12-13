@@ -8,7 +8,7 @@ describe("tui view", () => {
     const status = buildReport(manifest, {
       host: { version: "2.4.5", range: ">=2.4.1 <2.5.0", tested: true },
       level: "all",
-      binary: { path: "/bin/ba", version: "0.5.1", source: "package", verified: true, tested: true, supported: true },
+      binary: { path: "/bin/ba", version: "0.6.0", source: "package", verified: true, tested: true, supported: true },
       server: { status: "connected" },
       tools: [],
       unguardedAgents: [],

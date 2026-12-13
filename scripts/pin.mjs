@@ -13,14 +13,15 @@ const SERVICE = process.env.BAKU_RELEASE_SERVICE ?? "https://anoma.ly/release"
 const CHANNEL = process.env.BAKU_CHANNEL ?? "stable"
 
 const TARGETS = {
-  "darwin-arm64": { platform: "darwin-arm64", format: "tar.xz", extractFlag: "-xJf" },
-  "linux-x64": { platform: "linux-x64-gnu", format: "tar.zst", extractFlag: "--zstd" },
+  "darwin-arm64": { platform: "darwin-arm64", format: "tar.xz", exeSuffix: "" },
+  "linux-x64": { platform: "linux-x64-gnu", format: "tar.zst", exeSuffix: "" },
+  "windows-x64": { platform: "win32-x64", format: "zip", exeSuffix: ".exe" },
 }
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex")
 
 async function fetchBytes(url) {
-  const response = await fetch(url, { redirect: "follow", headers: { "user-agent": "baku-plugin-pin/0.0.0" } })
+  const response = await fetch(url, { redirect: "follow", headers: { "user-agent": "baku-plugin-pin/0.0.3" } })
   if (!response.ok) throw new Error(`${url} answered HTTP ${response.status}`)
   return Buffer.from(await response.arrayBuffer())
 }
@@ -53,12 +54,20 @@ async function pin({ refresh }) {
     const archiveFile = join(dir, archiveName)
     writeFileSync(archiveFile, archiveBytes)
     const rootDir = `baku-${version}-${targetName}`
-    const tarArgs = spec.format === "tar.zst"
-      ? ["--zstd", "-xf", archiveFile, "-C", dir, `${rootDir}/bin/ba`, `${rootDir}/bin/ba-daemon`]
-      : ["-xJf", archiveFile, "-C", dir, `${rootDir}/bin/ba`, `${rootDir}/bin/ba-daemon`]
-    execFileSync("tar", tarArgs, { stdio: "pipe" })
-    const baBytes = readFileSync(join(dir, rootDir, "bin", "ba"))
-    const daemonBytes = readFileSync(join(dir, rootDir, "bin", "ba-daemon"))
+    const baRel = `bin/ba${spec.exeSuffix}`
+    const daemonRel = `bin/ba-daemon${spec.exeSuffix}`
+    if (spec.format === "zip") {
+      const dest = join(dir, rootDir)
+      mkdirSync(dest, { recursive: true })
+      execFileSync("unzip", ["-q", "-o", archiveFile, baRel, daemonRel, "-d", dest], { stdio: "pipe" })
+    } else {
+      const tarArgs = spec.format === "tar.zst"
+        ? ["--zstd", "-xf", archiveFile, "-C", dir, `${rootDir}/${baRel}`, `${rootDir}/${daemonRel}`]
+        : ["-xJf", archiveFile, "-C", dir, `${rootDir}/${baRel}`, `${rootDir}/${daemonRel}`]
+      execFileSync("tar", tarArgs, { stdio: "pipe" })
+    }
+    const baBytes = readFileSync(join(dir, rootDir, baRel))
+    const daemonBytes = readFileSync(join(dir, rootDir, daemonRel))
     targets[spec.platform] = {
       target: targetName,
       archive: archiveName,
@@ -69,8 +78,8 @@ async function pin({ refresh }) {
       archiveSha256: entry.sha256,
       rootDir,
       executables: {
-        ba: { relPath: "bin/ba", bytes: baBytes.length, sha256: sha256(baBytes) },
-        "ba-daemon": { relPath: "bin/ba-daemon", bytes: daemonBytes.length, sha256: sha256(daemonBytes) },
+        ba: { relPath: baRel, bytes: baBytes.length, sha256: sha256(baBytes) },
+        "ba-daemon": { relPath: daemonRel, bytes: daemonBytes.length, sha256: sha256(daemonBytes) },
       },
     }
     rmSync(dir, { recursive: true, force: true })

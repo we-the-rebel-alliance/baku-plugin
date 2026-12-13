@@ -15,7 +15,7 @@ setDefaultTimeout(120_000)
 afterAll(cleanup)
 
 describe("baku-plugin in OpenCode 2.4.5", () => {
-  test("registers all 36 MCP tools alongside status and report, plus skill and commands", async () => {
+  test("registers all 40 non-colliding MCP tools alongside status and report, plus skill and commands", async () => {
     const host = await startHost()
     try {
       const tools = (await host.probe().tool.list()).filter((t) => t.options?.namespace === "baku")
@@ -24,7 +24,7 @@ describe("baku-plugin in OpenCode 2.4.5", () => {
       for (const entry of liveFixture.tools) {
         expect(tools.some((t) => t.id === `baku_${entry.name}`), entry.name).toBe(true)
       }
-      expect(tools).toHaveLength(38)
+      expect(tools).toHaveLength(42)
 
       const skills = (await host.probe().skill.list()) as { data: { id: string }[] }
       expect(skills.data.map((s) => s.id)).toContain("baku")
@@ -40,7 +40,7 @@ describe("baku-plugin in OpenCode 2.4.5", () => {
 
       const report = await host.call("report", {})
       expect(report.ok).toBe(true)
-      if (report.ok) expect(report.output).toMatchObject({ version: pkg.version, state: "connected", tools: 38, unknownCount: 0 })
+      if (report.ok) expect(report.output).toMatchObject({ version: pkg.version, state: "connected", tools: 42, unknownCount: 0 })
     } finally {
       await host.close()
     }
@@ -56,8 +56,13 @@ describe("baku-plugin in OpenCode 2.4.5", () => {
         if (evaluate(agent.permissions as never, "*", "*") === "deny") continue
         expect(evaluate(agent.permissions as never, "baku.status", "*")).toBe("allow")
         expect(evaluate(agent.permissions as never, "baku_scene_inspect", "*")).toBe("allow")
+        expect(evaluate(agent.permissions as never, "baku_session_list", "*")).toBe("allow")
+        expect(evaluate(agent.permissions as never, "baku_wait", "*")).toBe("allow")
         expect(evaluate(agent.permissions as never, "baku_script_run", "*")).toBe("deny")
         expect(evaluate(agent.permissions as never, "baku_render_frame", "*")).toBe("deny")
+        expect(evaluate(agent.permissions as never, "baku_image_save", "*")).toBe("deny")
+        expect(evaluate(agent.permissions as never, "baku_task", "*")).toBe("deny")
+        expect(evaluate(agent.permissions as never, "baku_put", "*")).toBe("deny")
         expect(evaluate(agent.permissions as never, "baku_session_shutdown", "*")).toBe("deny")
       }
     } finally {
@@ -81,17 +86,25 @@ describe("baku-plugin in OpenCode 2.4.5", () => {
     }
   })
 
-  test("matches live ba mcp tools when ba 0.5.1 is installed locally", () => {
-    const localBa = "/workspaces/cache/baku/versions/0.5.1/bin/ba"
+  test("matches live ba mcp stateless tools when ba 0.6.0 is installed locally", () => {
+    const localBa = "/workspaces/cache/baku/versions/0.6.0/bin/ba"
     if (!existsSync(localBa)) return
+    const meta = {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "io.modelcontextprotocol/clientInfo": { name: "parity", version: "0.1" },
+    }
     const reqs = `${[
-      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "parity", version: "0.1" } } }),
-      JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }),
-      JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: meta } }),
+      JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: meta } }),
     ].join("\n")}\n`
-    const out = execFileSync(localBa, ["mcp", "--session", "parity-check"], { input: reqs, encoding: "utf8" })
+    const out = execFileSync(localBa, ["mcp"], { input: reqs, encoding: "utf8" })
     const last = JSON.parse(out.trim().split("\n").at(-1)!) as { result: { tools: { name: string }[] } }
     for (const tool of last.result.tools) {
+      if (tool.name === "status") {
+        expect(pkg.capabilities.methods.status).toBeDefined()
+        continue
+      }
       expect(pkg.capabilities.methods[`mcp:${tool.name}`], tool.name).toBeDefined()
     }
   })

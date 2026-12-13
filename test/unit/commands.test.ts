@@ -14,7 +14,7 @@ describe("commands and redaction", () => {
     expect(missing).toContain("/baku-install")
 
     const running = renderDoctor({
-      binary: { path: "/bin/ba", version: "0.5.1", source: "package", verified: true, tested: true, supported: true, platform: "linux-x64" },
+      binary: { path: "/bin/ba", version: "0.6.0", source: "package", verified: true, tested: true, supported: true, platform: "linux-x64" },
       host: { version: "2.4.5", range: ">=2.4.1 <2.5.0", tested: true },
       live: {
         daemons: [{ sessionId: "main", pid: 42, idleSeconds: 1.2 }],
@@ -22,7 +22,7 @@ describe("commands and redaction", () => {
         blenderVersion: "5.3.0",
         gpu: { enabled: false, backend: "NONE", cyclesDevice: "CPU", reason: "no GPU" },
       },
-      version: "0.5.1",
+      version: "0.6.0",
       missingLibs: ["libGL.so.1"],
       problems: [],
     })

@@ -1,6 +1,6 @@
 # Capabilities
 
-`baku-plugin` registers `status` and `report` directly through `plugin-contract/register` and passes Baku's 36 `ba mcp` tools through under the `baku` MCP server namespace.
+`baku-plugin` registers `status` and `report` directly through `plugin-contract/register` and passes Baku's 40 non-colliding `ba mcp` tools through under the `baku` MCP server namespace (in `0.6.0`, the MCP task-board `status` tool is shadowed by the plugin's contract `status` method).
 
 <!-- generated:capabilities -->
 ### Methods
@@ -10,7 +10,7 @@
 | `status` | read | none | none |
 | `report` | read | none | none |
 | `mcp:ba_describe` | read | none | none |
-| `mcp:ba_session_use` | write | none | none |
+| `mcp:session_list` | read | none | none |
 | `mcp:session_ping` | read | none | none |
 | `mcp:session_info` | read | none | none |
 | `mcp:session_open` | write | none | none |
@@ -37,6 +37,7 @@
 | `mcp:asset_load` | write | none | none |
 | `mcp:asset_catalog` | write | none | none |
 | `mcp:asset_export` | export | none | none |
+| `mcp:image_save` | export | none | none |
 | `mcp:schema_search` | read | none | none |
 | `mcp:schema_describe` | read | none | none |
 | `mcp:config_get` | read | none | none |
@@ -45,6 +46,9 @@
 | `mcp:job_status` | read | none | none |
 | `mcp:job_wait` | read | none | none |
 | `mcp:job_cancel` | write | none | none |
+| `mcp:task` | write | none | none |
+| `mcp:put` | write | none | none |
+| `mcp:wait` | read | none | none |
 
 ### Sources
 

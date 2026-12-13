@@ -32,9 +32,14 @@ describe("manifest", () => {
     expect(manifest.methods["mcp:script_run"]?.class).toBe("admin")
     expect(manifest.methods["mcp:render_frame"]?.class).toBe("export")
     expect(manifest.methods["mcp:asset_export"]?.class).toBe("export")
+    expect(manifest.methods["mcp:image_save"]?.class).toBe("export")
     expect(manifest.methods["mcp:session_shutdown"]?.class).toBe("delete")
     expect(manifest.methods["mcp:bake_clear"]?.class).toBe("delete")
     expect(manifest.methods["mcp:scene_inspect"]?.class).toBe("read")
+    expect(manifest.methods["mcp:session_list"]?.class).toBe("read")
+    expect(manifest.methods["mcp:wait"]?.class).toBe("read")
+    expect(manifest.methods["mcp:task"]?.class).toBe("write")
+    expect(manifest.methods["mcp:put"]?.class).toBe("write")
   })
 
   test("summary stays within the 300-char manifest cap", () => {
