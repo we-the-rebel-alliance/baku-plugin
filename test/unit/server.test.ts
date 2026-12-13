@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { registerServer, serverCommand, serverEnvironment, type ServerSource } from "../../src/provider/server.js"
+import { registerServer, resolveRuntimeDir, serverCommand, serverEnvironment, type ServerSource } from "../../src/provider/server.js"
 
 describe("MCP server registration", () => {
   test("builds verifying wrapper command and environment", () => {
@@ -22,6 +22,17 @@ describe("MCP server registration", () => {
     expect(cmd).toContain("--pinned")
     expect(serverEnvironment({ runtimeDir: "/tmp/rt" })).toEqual({ BAKU_RUNTIME_DIR: "/tmp/rt" })
     expect(serverEnvironment({})).toEqual({})
+  })
+
+  test("falls back to a short runtimeDir when HOME exceeds Unix socket path limits", () => {
+    expect(resolveRuntimeDir("/custom/rt", {}, "/very/long/".repeat(12), "linux", 1000)).toBe("/custom/rt")
+    expect(resolveRuntimeDir(undefined, { BAKU_RUNTIME_DIR: "/env/rt" }, "/very/long/".repeat(12), "linux", 1000)).toBeUndefined()
+    expect(resolveRuntimeDir(undefined, {}, "/home/boxd", "linux", 1000)).toBeUndefined()
+    expect(resolveRuntimeDir(undefined, {}, "/very/long/".repeat(12), "win32", 1000)).toBeUndefined()
+
+    const shortDir = resolveRuntimeDir(undefined, {}, "/tmp/opencode/evals-run-scripted-commit/runs/commit-psychoscript-render.t1/home", "linux", 1000)
+    expect(shortDir).toMatch(/^\/tmp\/baku-[a-f0-9]{12}$/)
+    expect(Buffer.byteLength(`${shortDir}/s/0123456789abcdef.sock`)).toBeLessThan(96)
   })
 
   test("registers when absent, adopts existing ba mcp, and flags non-ba conflicts", async () => {

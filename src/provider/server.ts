@@ -1,10 +1,33 @@
 import type { Plugin } from "@opencode/plugin"
+import { createHash } from "node:crypto"
+import { homedir } from "node:os"
 import { join } from "node:path"
 import { errorText, SERVER_NAME } from "../constants.js"
 import type { Options } from "../options.js"
 import { packageRoot } from "../package.js"
 import { reasonOf } from "../redact.js"
 import type { BinaryInfo } from "./binary.js"
+
+const MAX_SOCKET_BYTES = 96
+
+export function resolveRuntimeDir(
+  optionRuntimeDir: string | undefined,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  home: string = homedir(),
+  platform: string = process.platform,
+  uid: number | undefined = typeof process.getuid === "function" ? process.getuid() : undefined,
+): string | undefined {
+  if (optionRuntimeDir !== undefined) return optionRuntimeDir
+  if (env.BAKU_RUNTIME_DIR !== undefined && env.BAKU_RUNTIME_DIR !== "") return undefined
+  if (platform === "win32") return undefined
+  const sampleSocket = join(home, ".baku", "s", "0123456789abcdef.sock")
+  if (Buffer.byteLength(sampleSocket) <= MAX_SOCKET_BYTES) return undefined
+  const hash = createHash("sha256")
+    .update(`${uid ?? ""}\0${home}`)
+    .digest("hex")
+    .slice(0, 12)
+  return join("/tmp", `baku-${hash}`)
+}
 
 const wrapperPath = () => join(packageRoot, "bin", "mcp.mjs")
 
