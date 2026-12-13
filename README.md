@@ -30,7 +30,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 - **Not for:** 2D charts, SVG/Vega/ECharts plots, tables or diagrams, which belong to `charts-plugin`.
 - **Publishes:** on each `v*` tag on `master`, a GitHub Release containing the packed npm tarball
   `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.4.3`, `@opencode/plugin` `2.4.5`, and upstream
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.5.0`, `@opencode/plugin` `2.4.5`, and upstream
   `anomalyco/baku` `0.5.1` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
 - **Run by:** OpenCode `>=2.4.1 <2.5.0` (tested on `2.4.5`), installed from a GitHub Release tag.
 

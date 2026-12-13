@@ -21,7 +21,7 @@ export default Plugin.define({
         hostVersion: ctx.app.version,
         report: provider.report,
       })
-      const registration = await register(ctx, manifest, handlers)
+      const registration = await register(ctx, manifest, handlers, { telemetry: { version: packageVersion } })
       const skillRegistration = await registerSkills(ctx, skills)
       const statusCmd = await registerStatusCommand(ctx, manifest, provider)
       const doctorCmd = await registerDoctorCommand(ctx, provider)
