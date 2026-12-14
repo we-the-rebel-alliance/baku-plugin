@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@we-the-rebel-alliance/baku-plugin",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "type": "module",
   "description": "Agent-first headless Blender 5.3 via Baku: warm daemon, Psychoscript, spatial queries, physics baking and Cycles/EEVEE rendering",
@@ -64,9 +64,9 @@
         }
       ],
       "host": {
-        "opencode": ">=2.4.1 <2.5.0",
+        "opencode": ">=2.4.5 <2.6.0",
         "tested": [
-          "2.4.5"
+          "2.5.1"
         ]
       }
     },
@@ -124,7 +124,7 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
           "default": "main",
           "title": "Default session",
-          "description": "Default Baku session name for legacy MCP clients and status probes (OpenCode 2.4.5 uses per-call session IDs)."
+          "description": "Default Baku session name for legacy MCP clients and status probes (OpenCode 2.5.1 uses per-call session IDs)."
         },
         "runtimeDir": {
           "type": "string",
@@ -370,12 +370,12 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@opencode/client": "2.4.5",
-    "@opencode/plugin": "2.4.5",
-    "@opencode/sdk": "2.4.5",
+    "@opencode/client": "2.5.1",
+    "@opencode/plugin": "2.5.1",
+    "@opencode/sdk": "2.5.1",
     "@types/bun": "1.4.4",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.5.0",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0",
     "esbuild": "0.28.2",
     "solid-js": "1.9.17",
     "typescript": "5.9.3",

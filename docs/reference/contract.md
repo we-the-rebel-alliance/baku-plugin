@@ -14,8 +14,8 @@ On each `v*` tag on `master`, a GitHub Release containing the packed npm tarball
 
 ## Consumes
 
-`@we-the-rebel-alliance/plugin-contract` `v0.5.0`, `@opencode/plugin` `2.4.5`, and upstream `anomalyco/baku` `0.6.0` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
+`@we-the-rebel-alliance/plugin-contract` `v0.6.0`, `@opencode/plugin` `2.5.1`, and upstream `anomalyco/baku` `0.6.0` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
 
 ## Run by
 
-OpenCode `>=2.4.1 <2.5.0` (tested on `2.4.5`), installed from a GitHub Release tag.
+OpenCode `>=2.4.5 <2.6.0` (tested on `2.5.1`), installed from a GitHub Release tag.

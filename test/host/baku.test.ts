@@ -14,7 +14,7 @@ const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as { ve
 setDefaultTimeout(120_000)
 afterAll(cleanup)
 
-describe("baku-plugin in OpenCode 2.4.5", () => {
+describe("baku-plugin in OpenCode 2.5.1", () => {
   test("registers all 40 non-colliding MCP tools alongside status and report, plus skill and commands", async () => {
     const host = await startHost()
     try {

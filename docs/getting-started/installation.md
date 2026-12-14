@@ -3,7 +3,7 @@
 Install the plugin from its GitHub Release tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.3
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.4
 ```
 
 ## Supported platforms
