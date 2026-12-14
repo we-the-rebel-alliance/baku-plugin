@@ -4,5 +4,3 @@ self-hosted-runner:
     - boxd-public
     - boxd-windows
     - boxd-deploy
-    - macos-26
-    - macos-26-intel

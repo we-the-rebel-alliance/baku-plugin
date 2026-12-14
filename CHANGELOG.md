@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.0.4 (2026-12-14)
+
+- Support OpenCode `2.5.1` (`>=2.4.5 <2.6.0`) and `@we-the-rebel-alliance/plugin-contract` `v0.6.0` (`@opencode/client`, `@opencode/plugin` and `@opencode/sdk` at `2.5.1`).
+- Follow Decision 0058: British English prose (`dialogue`), a managed README header and `AGENTS.md` baseline, the organisation `reusable-plugin-ci` and `reusable-repository-check` workflows, and `Copyright (c) 2026 we-the-rebel-alliance` in `LICENSE`.
 
 ## 0.0.3
 

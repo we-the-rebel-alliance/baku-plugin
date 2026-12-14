@@ -1,21 +1,21 @@
 {
-  "$comment": "Recorded for @we-the-rebel-alliance/baku-plugin on OpenCode 2.4.5: the status answer an app reads, the namespace line T1 measures, and no bus events.",
+  "$comment": "Recorded for @we-the-rebel-alliance/baku-plugin on OpenCode 2.5.1: the status answer an app reads, the namespace line T1 measures, and no bus events.",
   "plugin": "@we-the-rebel-alliance/baku-plugin",
   "events": {
     "status": {
       "name": "baku",
-      "version": "0.0.3",
+      "version": "0.0.4",
       "host": {
-        "version": "2.4.5",
-        "range": ">=2.4.1 <2.5.0",
+        "version": "2.5.1",
+        "range": ">=2.4.5 <2.6.0",
         "tested": [
-          "2.4.5"
+          "2.5.1"
         ]
       },
-      "state": "error",
+      "state": "ready",
       "accounts": [],
       "unguardedAgents": [],
-      "nextStep": "Run /baku-install, then restart OpenCode."
+      "nextStep": null
     }
   },
   "namespace": "Headless Blender 5.3 via Baku: pooled sessions, Psychoscript, spatial queries, bakes, tasks and Cycles/EEVEE rendering. Load the baku skill first; pass the session from baku_session_open or baku_session_reset to scene tools. Not for 2D charts: use charts."

@@ -1,18 +1,51 @@
 # Baku plugin for OpenCode
 
+<!-- header:start -->
+<!-- header:meta {"title":"Baku Plugin","tagline_1":"Agent-first headless Blender 5.3 via Baku for OpenCode.","tagline_2":"Pooled sessions, Psychoscript, physics baking and Cycles/EEVEE renders.","strip":"42 MCP tools \u00b7 spatial queries \u00b7 physics bake \u00b7 glTF/USD export","licence":"MIT","lang":"TypeScript","has_release":true} -->
+
+<div align="center">
+
 [![ci](https://github.com/we-the-rebel-alliance/baku-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/baku-plugin/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg)](https://we-the-rebel-alliance.github.io/baku-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/baku-plugin?include_prereleases&label=release&logo=github)](https://github.com/we-the-rebel-alliance/baku-plugin/releases)
+[![licence](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+[![runtime](https://img.shields.io/badge/runtime-TypeScript-orange.svg)](#development)
+
+</div>
+
+```text
+ ____        _            ____  _             _
+| __ )  __ _| | ___   _  |  _ \| |_   _  __ _(_)_ __
+|  _ \ / _` | |/ / | | | | |_) | | | | |/ _` | | '_ \
+| |_) | (_| |   <| |_| | |  __/| | |_| | (_| | | | | |
+|____/ \__,_|_|\_\\__,_| |_|   |_|\__,_|\__, |_|_| |_|
+                                        |___/
+
+   Agent-first headless Blender 5.3 via Baku for OpenCode.
+   Pooled sessions, Psychoscript, physics baking and Cycles/EEVEE renders.
+```
+
+<div align="center">
+
+**Agent-first headless Blender 5.3 via Baku for OpenCode. Pooled sessions, Psychoscript, physics baking and Cycles/EEVEE renders.**
+42 MCP tools · spatial queries · physics bake · glTF/USD export
+
+[Docs](https://we-the-rebel-alliance.github.io/baku-plugin/) · [Quickstart](#30-second-start) · [Contract](docs/reference/contract.md) · [Development](#development) · [Security](https://github.com/we-the-rebel-alliance/baku-plugin/security/policy)
+
+</div>
+
+<!-- header:end -->
 
 Baku gives an OpenCode agent headless **Blender 5.3** through Anomaly's `ba` CLI and MCP server. It pins the upstream
 Baku release by SHA-256, verifies `ba` and `ba-daemon` at startup and spawn, classifies every `ba mcp` tool under
-`plugin-contract`, and adds diagnostic commands and a TUI status dialog.
+`plugin-contract`, and adds diagnostic commands and a TUI status dialogue.
 
 An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blender Foundation.
 
 ## What it does
 
 - **Wires headless Blender 5.3 into OpenCode.** Registers `baku` over stdio (`ba mcp`) with Psychoscript (`script_run`),
-  spatial queries (`camera_project`, `camera_fit`, `scene_overlaps`), bmesh modeling, physics baking, glTF/USD/STL export,
+  spatial queries (`camera_project`, `camera_fit`, `scene_overlaps`), bmesh modelling, physics baking, glTF/USD/STL export,
   and Cycles/EEVEE rendering.
 - **Pins and verifies the external binary.** `manifest/baku.json` pins upstream Baku `0.6.0` (`darwin-arm64`,
   `linux-x64`, and `win32-x64`) by archive and binary SHA-256; `bin/mcp.mjs` re-verifies both `ba` and `ba-daemon` at spawn.
@@ -21,7 +54,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 - **Applies contract access rules.** Classifies all 40 exposed `ba mcp` tools (`read`, `write`, `export`, `delete`, `admin`) so
   `access: "all" | "ask-changes" | "read-only"` enforces permissions consistently across every agent.
 - **Reports live diagnostics.** `status` answers the contract `STATUS_SCHEMA`; `report`, `/baku-status`, `/baku-doctor`,
-  and the `/baku` TUI dialog report binary verification, active daemons, and GPU vs CPU Cycles readiness.
+  and the `/baku` TUI dialogue report binary verification, active daemons, and GPU vs CPU Cycles readiness.
 
 ## Contract
 
@@ -30,9 +63,9 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 - **Not for:** 2D charts, SVG/Vega/ECharts plots, tables or diagrams, which belong to `charts-plugin`.
 - **Publishes:** on each `v*` tag on `master`, a GitHub Release containing the packed npm tarball
   `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.5.0`, `@opencode/plugin` `2.4.5`, and upstream
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.6.0`, `@opencode/plugin` `2.5.1`, and upstream
   `anomalyco/baku` `0.6.0` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
-- **Run by:** OpenCode `>=2.4.1 <2.5.0` (tested on `2.4.5`), installed from a GitHub Release tag.
+- **Run by:** OpenCode `>=2.4.5 <2.6.0` (tested on `2.5.1`), installed from a GitHub Release tag.
 
 ## Highlights
 
@@ -45,7 +78,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.3
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.4
 opencode
 ```
 
@@ -180,7 +213,7 @@ None.
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
 | `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
-| `PLAN_USED` | the plan was already used by an earlier commit |
+| `PLAN_USED` | the plan is already in flight or failed after starting |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |
 | `HOST_UNTESTED` | OpenCode is outside the plugin's tested range |
 | `OPTIONS_INVALID` | the plugin's options do not match their schema |
