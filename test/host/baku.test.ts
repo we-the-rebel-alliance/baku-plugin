@@ -15,7 +15,7 @@ setDefaultTimeout(120_000)
 afterAll(cleanup)
 
 describe("baku-plugin in OpenCode 2.5.1", () => {
-  test("registers all 40 non-colliding MCP tools alongside status and report, plus skill and commands", async () => {
+  test("registers all 41 non-colliding MCP tools alongside status and report, plus skill and commands", async () => {
     const host = await startHost()
     try {
       const tools = (await host.probe().tool.list()).filter((t) => t.options?.namespace === "baku")
@@ -24,7 +24,7 @@ describe("baku-plugin in OpenCode 2.5.1", () => {
       for (const entry of liveFixture.tools) {
         expect(tools.some((t) => t.id === `baku_${entry.name}`), entry.name).toBe(true)
       }
-      expect(tools).toHaveLength(42)
+      expect(tools).toHaveLength(43)
 
       const skills = (await host.probe().skill.list()) as { data: { id: string }[] }
       expect(skills.data.map((s) => s.id)).toContain("baku")
@@ -40,7 +40,7 @@ describe("baku-plugin in OpenCode 2.5.1", () => {
 
       const report = await host.call("report", {})
       expect(report.ok).toBe(true)
-      if (report.ok) expect(report.output).toMatchObject({ version: pkg.version, state: "connected", tools: 42, unknownCount: 0 })
+      if (report.ok) expect(report.output).toMatchObject({ version: pkg.version, state: "connected", tools: 43, unknownCount: 0 })
     } finally {
       await host.close()
     }
@@ -58,6 +58,7 @@ describe("baku-plugin in OpenCode 2.5.1", () => {
         expect(evaluate(agent.permissions as never, "baku_scene_inspect", "*")).toBe("allow")
         expect(evaluate(agent.permissions as never, "baku_session_list", "*")).toBe("allow")
         expect(evaluate(agent.permissions as never, "baku_wait", "*")).toBe("allow")
+        expect(evaluate(agent.permissions as never, "baku_asset_import", "*")).toBe("deny")
         expect(evaluate(agent.permissions as never, "baku_script_run", "*")).toBe("deny")
         expect(evaluate(agent.permissions as never, "baku_render_frame", "*")).toBe("deny")
         expect(evaluate(agent.permissions as never, "baku_image_save", "*")).toBe("deny")
@@ -86,8 +87,8 @@ describe("baku-plugin in OpenCode 2.5.1", () => {
     }
   })
 
-  test("matches live ba mcp stateless tools when ba 0.6.0 is installed locally", () => {
-    const localBa = "/workspaces/cache/baku/versions/0.6.0/bin/ba"
+  test("matches live ba mcp stateless tools when ba 0.7.2 is installed locally", () => {
+    const localBa = "/workspaces/cache/baku/versions/0.7.2/bin/ba"
     if (!existsSync(localBa)) return
     const meta = {
       "io.modelcontextprotocol/protocolVersion": "2026-07-28",

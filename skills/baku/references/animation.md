@@ -11,7 +11,7 @@ fc.keyframe_points.foreach_set('co', co);   // 2n floats: frame, value, frame, v
 fc.update();                                // recalculates handles once, at the end
 ```
 
-- `fcurve_ensure_for_datablock` makes the action's slot and binds it. An action that already has slots binds none: set `ob.animation_data.action_slot = act.slots[0]` (`action_suitable_slots` lists candidates). A slot's name is where it was made, not what it is bound to.
+- `fcurve_ensure_for_datablock` makes the action slot and binds it. An action that already has slots binds none: set `ob.animation_data.action_slot = act.slots[0]` (`action_suitable_slots` lists candidates). A slot name is where it was made, not what it is bound to.
 - Blender 5.x actions have no `act.fcurves`: read curves at `act.layers.get(0).strips.get(0).channelbag(act.slots.get(0)).fcurves`.
 - For a few keys, `ob.keyframe_insert('location', {index: 0, frame: 12})` keys the current value.
 - New keys are BEZIER (CONSTANT on booleans): set `keyframe_points[i].interpolation` for anything else. Handles you write survive `update()` only as FREE handles.

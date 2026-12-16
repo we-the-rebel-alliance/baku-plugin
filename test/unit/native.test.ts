@@ -10,7 +10,7 @@ describe("native pin", () => {
   test("reads and validates manifest/baku.json", () => {
     const pin = readBakuPin(root)
     expect(pin).toBeDefined()
-    expect(pin!.version).toBe("0.6.0")
+    expect(pin!.version).toBe("0.7.2")
     expect(Object.keys(pin!.targets).sort()).toEqual(["darwin-arm64", "linux-x64-gnu", "win32-x64"])
     for (const target of Object.values(pin!.targets)) {
       expect(target!.archiveSha256).toMatch(/^[a-f0-9]{64}$/)

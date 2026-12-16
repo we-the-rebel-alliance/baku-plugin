@@ -32,6 +32,7 @@ describe("manifest", () => {
     expect(manifest.methods["mcp:script_run"]?.class).toBe("admin")
     expect(manifest.methods["mcp:render_frame"]?.class).toBe("export")
     expect(manifest.methods["mcp:asset_export"]?.class).toBe("export")
+    expect(manifest.methods["mcp:asset_import"]?.class).toBe("write")
     expect(manifest.methods["mcp:image_save"]?.class).toBe("export")
     expect(manifest.methods["mcp:session_shutdown"]?.class).toBe("delete")
     expect(manifest.methods["mcp:bake_clear"]?.class).toBe("delete")

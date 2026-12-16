@@ -1,7 +1,7 @@
 # Baku plugin for OpenCode
 
 <!-- header:start -->
-<!-- header:meta {"title":"Baku Plugin","tagline_1":"Agent-first headless Blender 5.3 via Baku for OpenCode.","tagline_2":"Pooled sessions, Psychoscript, physics baking and Cycles/EEVEE renders.","strip":"42 MCP tools \u00b7 spatial queries \u00b7 physics bake \u00b7 glTF/USD export","licence":"MIT","lang":"TypeScript","has_release":true} -->
+<!-- header:meta {"title":"Baku Plugin","tagline_1":"Agent-first headless Blender 5.3 via Baku for OpenCode.","tagline_2":"Pooled sessions, Psychoscript, physics baking and Cycles/EEVEE renders.","strip":"41 MCP tools \u00b7 spatial queries \u00b7 physics bake \u00b7 glTF/USD export","licence":"MIT","lang":"TypeScript","has_release":true} -->
 
 <div align="center">
 
@@ -28,7 +28,7 @@
 <div align="center">
 
 **Agent-first headless Blender 5.3 via Baku for OpenCode. Pooled sessions, Psychoscript, physics baking and Cycles/EEVEE renders.**
-42 MCP tools · spatial queries · physics bake · glTF/USD export
+41 MCP tools · spatial queries · physics bake · glTF/USD export
 
 [Docs](https://we-the-rebel-alliance.github.io/baku-plugin/) · [Quickstart](#30-second-start) · [Contract](docs/reference/contract.md) · [Development](#development) · [Security](https://github.com/we-the-rebel-alliance/baku-plugin/security/policy)
 
@@ -45,13 +45,13 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 ## What it does
 
 - **Wires headless Blender 5.3 into OpenCode.** Registers `baku` over stdio (`ba mcp`) with Psychoscript (`script_run`),
-  spatial queries (`camera_project`, `camera_fit`, `scene_overlaps`), bmesh modelling, physics baking, glTF/USD/STL export,
-  and Cycles/EEVEE rendering.
-- **Pins and verifies the external binary.** `manifest/baku.json` pins upstream Baku `0.6.0` (`darwin-arm64`,
+  spatial queries (`camera_project`, `camera_fit`, `scene_overlaps`), bmesh modelling, physics and GPU fluid baking,
+  glTF/USD/STL import and export, and Cycles/EEVEE rendering.
+- **Pins and verifies the external binary.** `manifest/baku.json` pins upstream Baku `0.7.2` (`darwin-arm64`,
   `linux-x64`, and `win32-x64`) by archive and binary SHA-256; `bin/mcp.mjs` re-verifies both `ba` and `ba-daemon` at spawn.
 - **Keeps MIT/GPL boundaries clean.** The plugin is MIT licensed and executes `ba` as a separate stdio process without
   bundling GPL binaries into git or release tarballs.
-- **Applies contract access rules.** Classifies all 40 exposed `ba mcp` tools (`read`, `write`, `export`, `delete`, `admin`) so
+- **Applies contract access rules.** Classifies all 41 exposed `ba mcp` tools (`read`, `write`, `export`, `delete`, `admin`) so
   `access: "all" | "ask-changes" | "read-only"` enforces permissions consistently across every agent.
 - **Reports live diagnostics.** `status` answers the contract `STATUS_SCHEMA`; `report`, `/baku-status`, `/baku-doctor`,
   and the `/baku` TUI dialogue report binary verification, active daemons, and GPU vs CPU Cycles readiness.
@@ -64,7 +64,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 - **Publishes:** on each `v*` tag on `master`, a GitHub Release containing the packed npm tarball
   `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.6.0`, `@opencode/plugin` `2.5.1`, and upstream
-  `anomalyco/baku` `0.6.0` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
+  `anomalyco/baku` `0.7.2` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
 - **Run by:** OpenCode `>=2.4.5 <2.6.0` (tested on `2.5.1`), installed from a GitHub Release tag.
 
 ## Highlights
@@ -78,11 +78,11 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.4
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.5
 opencode
 ```
 
-Run `/baku-status` to inspect your setup. Under `access: "all"`, the plugin automatically reuses a matching `ba` `0.6.0`
+Run `/baku-status` to inspect your setup. Under `access: "all"`, the plugin automatically reuses a matching `ba` `0.7.2`
 or downloads and verifies the pinned release on first start; under `ask-changes` or `read-only`, run `/baku-install`.
 
 ## Documentation
@@ -165,6 +165,7 @@ not bundled.
 | `mcp:asset_load` | write | none | none |
 | `mcp:asset_catalog` | write | none | none |
 | `mcp:asset_export` | export | none | none |
+| `mcp:asset_import` | write | none | none |
 | `mcp:image_save` | export | none | none |
 | `mcp:schema_search` | read | none | none |
 | `mcp:schema_describe` | read | none | none |

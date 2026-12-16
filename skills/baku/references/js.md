@@ -22,17 +22,29 @@ Everything not listed here is spelled as in bpy: `coll['name']`, `coll[0]`, `ob[
 - **Identity:** lookups of the same object agree (`ob === D.objects.get(ob.name)`). Compare `.name` across a reload.
 - **Typos fail:** `ob.locaton = v` is refused because it is near a property name; `ob['locaton'] = v` sets an ID property, as in bpy.
 - **ID properties:** a new property set to a whole number (`2` or `2.0`, the same number in JS) is an INT; an existing FLOAT stays FLOAT. Create a float property with a non-integer value first. `ctrl['k'] = v` tags the owner for drivers.
-- **Bulk data:** `foreach_get`/`foreach_set` take typed or plain arrays (vertices, UVs, shape keys, `Image.pixels`, `keyframe_points`). `bulk.mesh_upload`, `bulk.vertex_groups` and `bulk.vertex_group_weights` take typed arrays; `ba describe bulk.<name>` gives their shapes.
-- **Evaluated data:** `ob.evaluated_get(dg).data` and `ob.to_mesh()` stay valid until an evaluation (`dg.update()`, `C.view_layer.update()`, `C.scene.frame_set()`) or `to_mesh_clear()` frees them, as in bpy; then using them throws an error naming that call, and you get them again from `ob.evaluated_get(dg)`. `D.meshes.get(...)`, `ob.data` and their vertices stay valid across those calls.
+- **Bulk data:** `foreach_get`/`foreach_set` take typed or plain arrays (vertices, UVs, shape keys, `Image.pixels`, `keyframe_points`). `bulk.mesh_read({object:"Cube"})` returns evaluated geometry (pass `evaluated:false` for the base mesh). It and `bulk.mesh_upload`, `bulk.vertex_groups`, and `bulk.vertex_group_weights` exchange typed arrays; `ba describe bulk.<name>` gives their shapes.
+- **Evaluated data:** `ob.evaluated_get(dg).data` and `ob.to_mesh()` stay valid until an evaluation (`dg.update()`, `C.view_layer.update()`, `C.scene.frame_set()`) or `to_mesh_clear()` frees them, as in bpy; using them after that throws an error naming that call, and you retrieve them again from `ob.evaluated_get(dg)`. `D.meshes.get(...)`, `ob.data` and their vertices stay valid across those calls.
 - `Image.pixels` is bottom row first, as in bpy; a byte image reads back `byte/255`, with no colour transform.
 - To write an image file, use `baku_image_save` / `ba.image.save`, not a hand-rolled encoder.
 - **Smooth shading:** `ob.data.shade_smooth()` (`shade_flat()` back).
 - **Operators that run Python are refused.**
 
+## Binary solver frames
+
+`fs.read_bytes(path, {offset, length})` returns a `Uint8Array`. Both byte counts are optional (start at 0, read to EOF); a short range throws. Read under `--root` or read-only `--module_paths`. With little-endian XYZ and existing `Int32Array` topology:
+
+```js
+const b = fs.read_bytes('frame.bin');
+bulk.mesh_upload({object:'Cloth', positions:new Float32Array(b.buffer,b.byteOffset,b.byteLength/4), face_vertices, face_sizes});
+```
+
+`fs.write_bytes('out.bin', bulk.mesh_read({object:'Cloth'}).positions)` writes only the view bytes (or pass a whole `ArrayBuffer`) under `--root`, returns the absolute path, and rolls back like `fs.write`. Each transfer must fit `config.script_max_source_bytes`; binary reads must also fit `max_array_length` and `max_heap_mb`.
+
 ## Blender 5.3
 
-- Address sockets by name, never by index. Use `Subsurface Weight`, `Specular IOR Level`, `Emission Color` and `Emission Strength` (default 0).
-- A polymorphic node repeats socket names: set `mix.data_type = 'RGBA'`, then `mix.inputs.get('A')`, `.get('B')` and `outputs.get('Result')` give the enabled sockets.
+- Prefer named sockets. Use `Subsurface Weight`, `Specular IOR Level`, `Emission Color`, and `Emission Strength` (default 0).
+- `ShaderNodeMix`: use `A`/`B`/`Result` by name; `ShaderNodeMath` and `ShaderNodeVectorMath` repeat `Value`/`Vector`, so use `inputs[0]` / `inputs[1]`.
+- A polymorphic node repeats socket names: set `mix.data_type = 'RGBA'`, then `mix.inputs.get('A')`, `.get('B')`, and `outputs.get('Result')` give the enabled sockets.
 - Writing to a linked socket is refused: remove the link first (`nt.links.remove(link)`).
 - Drivers: expressions up to 255 bytes, simple ones only (no Python); `drivers.new` makes an AVERAGE driver that ignores its expression until `driver.type = 'SCRIPTED'`.
 - Geometry Nodes modifier inputs: `mod.properties.inputs[sock.identifier].value`; `mod['Socket_2']` is gone.
@@ -43,7 +55,8 @@ Everything not listed here is spelled as in bpy: `coll['name']`, `coll[0]`, `ob[
   const rl = t.nodes.new('CompositorNodeRLayers'), out = t.nodes.new('NodeGroupOutput');
   // ... nodes between rl.outputs.get('Image') and out.inputs.get('Image')
   C.scene.compositing_node_group = t;
+  C.scene.render.use_compositing = true;
   ```
-  Compositor node settings are input sockets: `glare.inputs.get('Size').default_value = 0.5` (a 0 to 1 factor). A menu socket takes the name shown in Blender's UI: `glare.inputs.get('Type').default_value = 'Bloom'` (not `'BLOOM'`). EEVEE has no bloom setting: bloom is this Glare node.
-- The compositor's Image Coordinates and Image Info nodes give constant defaults unless their Image input is linked.
+  Compositor node settings are input sockets: `glare.inputs.get('Size').default_value = 0.5` (a 0 to 1 factor). A menu socket takes the name shown in Blender UI: `glare.inputs.get('Type').default_value = 'Bloom'` (not `'BLOOM'`). EEVEE has no bloom setting: bloom is this Glare node.
+- The compositor Image Coordinates and Image Info nodes give constant defaults unless their Image input is linked.
 - `Object.field` is `null` until the object has a force field: `bpy.ops.object.forcefield_toggle()` on the active object first.

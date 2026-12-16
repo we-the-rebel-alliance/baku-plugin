@@ -4,7 +4,7 @@
   "events": {
     "status": {
       "name": "baku",
-      "version": "0.0.4",
+      "version": "0.0.5",
       "host": {
         "version": "2.5.1",
         "range": ">=2.4.5 <2.6.0",

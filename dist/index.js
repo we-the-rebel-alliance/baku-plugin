@@ -22070,7 +22070,7 @@ function assertHost(context, manifest2) {
 
 // src/constants.ts
 var SERVER_NAME = "baku";
-var PINNED_VERSION = "0.6.0";
+var PINNED_VERSION = "0.7.2";
 var errorText = (code, message, nextStep) => `${code}: ${message} Next step: ${nextStep}`;
 function bakuError(code, message, nextStep) {
   return Object.assign(new Error(errorText(code, message, nextStep)), { code, nextStep });
@@ -22096,7 +22096,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 // src/version.ts
-var VERSION = "0.0.4";
+var VERSION = "0.0.5";
 
 // src/provider/native.ts
 var HEX64 = /^[a-f0-9]{64}$/;
@@ -22527,6 +22527,7 @@ async function readLiveStatus(bin, session, runtimeDir, timeoutMs = 5e3) {
   let daemons = [];
   let listBlenderVersion = null;
   let listGpu = null;
+  let hasRunning = false;
   if (listRes.ok && listRes.stdout) {
     try {
       const parsed = JSON.parse(listRes.stdout);
@@ -22537,6 +22538,7 @@ async function readLiveStatus(bin, session, runtimeDir, timeoutMs = 5e3) {
           ...typeof entry.pid === "number" ? { pid: entry.pid } : {},
           ...typeof entry.idle_seconds === "number" ? { idleSeconds: entry.idle_seconds } : {}
         }));
+        hasRunning = entries.some((entry) => entry.running === true || entry.running === void 0);
         const first = entries.find((entry) => entry.running === true) ?? entries[0];
         if (first) {
           if (typeof first.blender_version === "string") listBlenderVersion = first.blender_version;
@@ -22573,10 +22575,10 @@ async function readLiveStatus(bin, session, runtimeDir, timeoutMs = 5e3) {
         } : listGpu
       };
     } catch {
-      return { daemons, sessionRunning: daemons.length > 0, blenderVersion: listBlenderVersion, gpu: listGpu, reason: "could not parse session.ping" };
+      return { daemons, sessionRunning: hasRunning, blenderVersion: listBlenderVersion, gpu: listGpu, reason: "could not parse session.ping" };
     }
   }
-  return { daemons, sessionRunning: daemons.length > 0, blenderVersion: listBlenderVersion, gpu: listGpu };
+  return { daemons, sessionRunning: hasRunning, blenderVersion: listBlenderVersion, gpu: listGpu };
 }
 async function stopAllDaemons(bin, runtimeDir, timeoutMs = 1e4) {
   const env = runtimeDir ? { BAKU_RUNTIME_DIR: runtimeDir } : {};

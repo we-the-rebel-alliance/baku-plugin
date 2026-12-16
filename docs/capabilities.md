@@ -1,6 +1,6 @@
 # Capabilities
 
-`baku-plugin` registers `status` and `report` directly through `plugin-contract/register` and passes Baku's 40 non-colliding `ba mcp` tools through under the `baku` MCP server namespace (in `0.6.0`, the MCP task-board `status` tool is shadowed by the plugin's contract `status` method).
+`baku-plugin` registers `status` and `report` directly through `plugin-contract/register` and passes Baku's 41 non-colliding `ba mcp` tools through under the `baku` MCP server namespace (the MCP task-board `status` tool is shadowed by the plugin's contract `status` method).
 
 <!-- generated:capabilities -->
 ### Methods
@@ -37,6 +37,7 @@
 | `mcp:asset_load` | write | none | none |
 | `mcp:asset_catalog` | write | none | none |
 | `mcp:asset_export` | export | none | none |
+| `mcp:asset_import` | write | none | none |
 | `mcp:image_save` | export | none | none |
 | `mcp:schema_search` | read | none | none |
 | `mcp:schema_describe` | read | none | none |

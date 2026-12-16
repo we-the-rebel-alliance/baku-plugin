@@ -21,7 +21,7 @@ const TARGETS = {
 const sha256 = (data) => createHash("sha256").update(data).digest("hex")
 
 async function fetchBytes(url) {
-  const response = await fetch(url, { redirect: "follow", headers: { "user-agent": "baku-plugin-pin/0.0.4" } })
+  const response = await fetch(url, { redirect: "follow", headers: { "user-agent": "baku-plugin-pin/0.0.5" } })
   if (!response.ok) throw new Error(`${url} answered HTTP ${response.status}`)
   return Buffer.from(await response.arrayBuffer())
 }

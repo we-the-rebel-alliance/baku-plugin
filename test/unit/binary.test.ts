@@ -11,14 +11,14 @@ afterAll(() => rmSync(work, { recursive: true, force: true }))
 
 describe("binary resolution", () => {
   test("parses ba version strings", () => {
-    expect(parseBakuVersion("ba 0.6.0 (93ff7c7 2026-12-13)")).toBe("0.6.0")
-    expect(parseBakuVersion("0.6.0")).toBe("0.6.0")
+    expect(parseBakuVersion("ba 0.7.2 (e31f0da 2026-12-16)")).toBe("0.7.2")
+    expect(parseBakuVersion("0.7.2")).toBe("0.7.2")
     expect(parseBakuVersion("unknown")).toBeNull()
   })
 
   test("resolves optionPath and marks non-pinned files unverified", async () => {
     const bin = join(work, "custom-ba")
-    writeFileSync(bin, "#!/bin/sh\necho 'ba 0.6.0'\n")
+    writeFileSync(bin, "#!/bin/sh\necho 'ba 0.7.2'\n")
     chmodSync(bin, 0o755)
     const info = await resolveBinary({
       optionPath: bin,
@@ -34,7 +34,7 @@ describe("binary resolution", () => {
 
   test("resolves BAKU_BIN from environment", async () => {
     const bin = join(work, "env-ba")
-    writeFileSync(bin, "#!/bin/sh\necho 'ba 0.6.0'\n")
+    writeFileSync(bin, "#!/bin/sh\necho 'ba 0.7.2'\n")
     chmodSync(bin, 0o755)
     const info = await resolveBinary({
       packageRoot: root,
@@ -66,6 +66,26 @@ describe("binary resolution", () => {
     expect(live.blenderVersion).toBe("5.3.0")
     expect(live.gpu).toEqual({ enabled: false, backend: "NONE", cyclesDevice: "CPU", reason: "no GPU" })
     expect(live.daemons).toEqual([{ sessionId: "film7-shot04", pid: 99, idleSeconds: 1.5 }])
+  })
+
+  test("readLiveStatus marks sessionRunning false when all entries are stopped", async () => {
+    const bin = join(work, "stopped-ba")
+    writeFileSync(
+      bin,
+      [
+        "#!/bin/sh",
+        'if [ "$1" = "daemon" ] && [ "$2" = "list" ]; then',
+        '  echo \'{"count":1,"sessions":[{"session_id":"stale-shot","running":false,"blender_version":"5.3.0"}]}\'',
+        "  exit 0",
+        "fi",
+        "exit 1",
+        "",
+      ].join("\n"),
+    )
+    chmodSync(bin, 0o755)
+    const live = await readLiveStatus(bin, "main")
+    expect(live.sessionRunning).toBe(false)
+    expect(live.daemons).toEqual([{ sessionId: "stale-shot" }])
   })
 
   test("refuses missing optionPath and refuses download when mayDownload throws", async () => {
