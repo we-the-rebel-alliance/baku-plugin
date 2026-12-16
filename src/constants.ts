@@ -1,5 +1,5 @@
 export const SERVER_NAME = "baku"
-export const PINNED_VERSION = "0.6.0"
+export const PINNED_VERSION = "0.7.2"
 
 type PluginCode =
   | "SERVER_NOT_REGISTERED"

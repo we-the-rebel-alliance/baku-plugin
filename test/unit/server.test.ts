@@ -6,7 +6,7 @@ describe("MCP server registration", () => {
     const cmd = serverCommand(
       {
         path: "/cache/bin/ba",
-        version: "0.6.0",
+        version: "0.7.2",
         source: "package",
         verified: true,
         platform: "linux-x64",

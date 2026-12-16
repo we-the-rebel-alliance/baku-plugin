@@ -1,10 +1,10 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@we-the-rebel-alliance/baku-plugin",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "private": true,
   "type": "module",
-  "description": "Agent-first headless Blender 5.3 via Baku: warm daemon, Psychoscript, spatial queries, physics baking and Cycles/EEVEE rendering",
+  "description": "Agent-first headless Blender 5.3 via Baku: pooled sessions, Psychoscript, spatial queries, physics baking and Cycles/EEVEE rendering",
   "keywords": [
     "opencode",
     "opencode-plugin",
@@ -259,6 +259,10 @@
       },
       "mcp:asset_export": {
         "class": "export",
+        "accounts": "none"
+      },
+      "mcp:asset_import": {
+        "class": "write",
         "accounts": "none"
       },
       "mcp:image_save": {

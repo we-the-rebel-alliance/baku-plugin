@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.5 (2026-12-16)
+
+- Upgrade upstream Baku pin to `0.7.2` across `darwin-arm64`, `linux-x64-gnu`, and `win32-x64` (`manifest/baku.json`).
+- Add `mcp:asset_import` (`write`) to `capabilities.methods` (`43` registered tools total: plugin `status` and `report` plus `41` non-colliding `ba mcp` tools).
+- Update `skills/baku/SKILL.md` and `skills/baku/references/{js,animation,scene}.md` for Baku `0.7.2` (`asset_import`, `post` copy/preview/log, `rollback: true`, `text` datablocks, erasable TypeScript, binary `fs`, GPU fluids, `wireframe` and `alpha` previews, custom `view`/`views`, `scene_validate` `targets`, `ba lint`, `ba edit`, `ba worker`, and default extensions).
+- Require an active `running` daemon entry before marking `sessionRunning: true` in `readLiveStatus`.
+
 ## 0.0.4 (2026-12-14)
 
 - Support OpenCode `2.5.1` (`>=2.4.5 <2.6.0`) and `@we-the-rebel-alliance/plugin-contract` `v0.6.0` (`@opencode/client`, `@opencode/plugin` and `@opencode/sdk` at `2.5.1`).

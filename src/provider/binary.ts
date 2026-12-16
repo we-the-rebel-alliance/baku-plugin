@@ -276,6 +276,7 @@ export async function readLiveStatus(
   let daemons: { sessionId: string; pid?: number; idleSeconds?: number }[] = []
   let listBlenderVersion: string | null = null
   let listGpu: BakuGpuInfo | null = null
+  let hasRunning = false
   if (listRes.ok && listRes.stdout) {
     try {
       const parsed = JSON.parse(listRes.stdout) as { sessions?: unknown[] }
@@ -286,6 +287,7 @@ export async function readLiveStatus(
           ...(typeof entry.pid === "number" ? { pid: entry.pid } : {}),
           ...(typeof entry.idle_seconds === "number" ? { idleSeconds: entry.idle_seconds } : {}),
         }))
+        hasRunning = entries.some((entry) => entry.running === true || entry.running === undefined)
         const first = entries.find((entry) => entry.running === true) ?? entries[0]
         if (first) {
           if (typeof first.blender_version === "string") listBlenderVersion = first.blender_version
@@ -328,10 +330,10 @@ export async function readLiveStatus(
           : listGpu,
       }
     } catch {
-      return { daemons, sessionRunning: daemons.length > 0, blenderVersion: listBlenderVersion, gpu: listGpu, reason: "could not parse session.ping" }
+      return { daemons, sessionRunning: hasRunning, blenderVersion: listBlenderVersion, gpu: listGpu, reason: "could not parse session.ping" }
     }
   }
-  return { daemons, sessionRunning: daemons.length > 0, blenderVersion: listBlenderVersion, gpu: listGpu }
+  return { daemons, sessionRunning: hasRunning, blenderVersion: listBlenderVersion, gpu: listGpu }
 }
 
 export async function stopAllDaemons(bin: string, runtimeDir?: string, timeoutMs = 10_000): Promise<{ ok: boolean; output: string }> {
