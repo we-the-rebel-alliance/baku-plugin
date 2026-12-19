@@ -8,7 +8,7 @@ const liveTools = JSON.parse(readFileSync(join(here, "live-tools.json"), "utf8")
 const args = process.argv.slice(2)
 
 if (args.includes("--version") || args.length === 0) {
-  process.stdout.write("ba 0.7.2 (fixture)\n")
+  process.stdout.write("ba 0.7.5 (fixture)\n")
   process.exit(0)
 }
 
@@ -68,7 +68,7 @@ if (args.includes("mcp")) {
           result: {
             supportedVersions: ["2026-07-28", "2025-11-25"],
             capabilities: { tools: {} },
-            _meta: { "io.modelcontextprotocol/serverInfo": { name: "baku", version: "0.7.2" } },
+            _meta: { "io.modelcontextprotocol/serverInfo": { name: "baku", version: "0.7.5" } },
             instructions: "Fake Baku stateless MCP server for tests.",
             resultType: "complete",
             ttlMs: 0,
@@ -82,7 +82,7 @@ if (args.includes("mcp")) {
           result: {
             protocolVersion: msg.params?.protocolVersion ?? "2025-11-25",
             capabilities: { tools: {} },
-            serverInfo: { name: "baku", version: "0.7.2" },
+            serverInfo: { name: "baku", version: "0.7.5" },
             instructions: "Fake Baku MCP server for tests.",
           },
         })

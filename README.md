@@ -45,9 +45,9 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 ## What it does
 
 - **Wires headless Blender 5.3 into OpenCode.** Registers `baku` over stdio (`ba mcp`) with Psychoscript (`script_run`),
-  spatial queries (`camera_project`, `camera_fit`, `scene_overlaps`), bmesh modelling, physics and GPU fluid baking,
-  glTF/USD/STL import and export, and Cycles/EEVEE rendering.
-- **Pins and verifies the external binary.** `manifest/baku.json` pins upstream Baku `0.7.2` (`darwin-arm64`,
+  spatial queries (`camera_project`, `camera_fit`, `scene_overlaps`, `ba.spatial`), GPU mesh and sculpt tools,
+  GPU physics/fluid/map baking, glTF/USD/STL import and export, and Cycles/EEVEE rendering.
+- **Pins and verifies the external binary.** `manifest/baku.json` pins upstream Baku `0.7.5` (`darwin-arm64`,
   `linux-x64`, and `win32-x64`) by archive and binary SHA-256; `bin/mcp.mjs` re-verifies both `ba` and `ba-daemon` at spawn.
 - **Keeps MIT/GPL boundaries clean.** The plugin is MIT licensed and executes `ba` as a separate stdio process without
   bundling GPL binaries into git or release tarballs.
@@ -63,9 +63,9 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 - **Not for:** 2D charts, SVG/Vega/ECharts plots, tables or diagrams, which belong to `charts-plugin`.
 - **Publishes:** on each `v*` tag on `master`, a GitHub Release containing the packed npm tarball
   `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.6.0`, `@opencode/plugin` `2.5.1`, and upstream
-  `anomalyco/baku` `0.7.2` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
-- **Run by:** OpenCode `>=2.4.5 <2.6.0` (tested on `2.5.1`), installed from a GitHub Release tag.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.9.0`, `@opencode/plugin` `2.6.4`, and upstream
+  `anomalyco/baku` `0.7.5` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
+- **Run by:** OpenCode `>=2.5.1 <2.7.0` (tested on `2.6.4`), installed from a GitHub Release tag.
 
 ## Highlights
 
@@ -78,11 +78,11 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.5
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.6
 opencode
 ```
 
-Run `/baku-status` to inspect your setup. Under `access: "all"`, the plugin automatically reuses a matching `ba` `0.7.2`
+Run `/baku-status` to inspect your setup. Under `access: "all"`, the plugin automatically reuses a matching `ba` `0.7.5`
 or downloads and verifies the pinned release on first start; under `ask-changes` or `read-only`, run `/baku-install`.
 
 ## Documentation

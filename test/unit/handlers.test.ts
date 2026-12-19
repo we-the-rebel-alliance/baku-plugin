@@ -6,9 +6,9 @@ import { agentRules, buildReport, readReport } from "../../src/report-build.js"
 
 function sampleReport(overrides: Partial<ReportFacts> = {}): Report {
   return buildReport(manifest, {
-    host: { version: "2.5.1", range: ">=2.4.5 <2.6.0", tested: true },
+    host: { version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: true },
     level: "all",
-    binary: { path: "/bin/ba", version: "0.7.2", source: "package", verified: true, tested: true, supported: true },
+    binary: { path: "/bin/ba", version: "0.7.5", source: "package", verified: true, tested: true, supported: true },
     live: { daemons: [{ sessionId: "main", pid: 123, idleSeconds: 1.5 }], sessionRunning: true, blenderVersion: "5.3.0", gpu: { enabled: false, backend: "NONE", cyclesDevice: "CPU", reason: "no GPU" } },
     server: { status: "connected" },
     tools: ["scene_inspect", "script_run", "render_frame"],
@@ -23,7 +23,7 @@ describe("handlers and report", () => {
     const handlers = createHandlers({
       manifest,
       version: "0.0.0",
-      hostVersion: "2.5.1",
+      hostVersion: "2.6.4",
       report: async () => report,
     })
 
@@ -58,9 +58,9 @@ describe("handlers and report", () => {
         tool: { list: async () => [{ id: "baku_scene_inspect", name: "scene_inspect", options: { namespace: "baku" } }] as never },
       },
       {
-        host: { version: "2.5.1", range: ">=2.4.5 <2.6.0", tested: true },
+        host: { version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: true },
         level: "all",
-        binary: { path: "/bin/ba", version: "0.7.2", source: "package", verified: true, tested: true, supported: true },
+        binary: { path: "/bin/ba", version: "0.7.5", source: "package", verified: true, tested: true, supported: true },
         unguardedAgents: [],
         live: async () => ({ daemons: [], sessionRunning: false, blenderVersion: null, gpu: null }),
       },

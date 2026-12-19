@@ -7,6 +7,7 @@ import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
+const PKG_VERSION = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version ?? "0.0.0"
 const MANIFEST = join(root, "manifest", "baku.json")
 const CACHE = join(root, ".cache", "pin")
 const SERVICE = process.env.BAKU_RELEASE_SERVICE ?? "https://anoma.ly/release"
@@ -21,7 +22,7 @@ const TARGETS = {
 const sha256 = (data) => createHash("sha256").update(data).digest("hex")
 
 async function fetchBytes(url) {
-  const response = await fetch(url, { redirect: "follow", headers: { "user-agent": "baku-plugin-pin/0.0.5" } })
+  const response = await fetch(url, { redirect: "follow", headers: { "user-agent": `baku-plugin-pin/${PKG_VERSION}` } })
   if (!response.ok) throw new Error(`${url} answered HTTP ${response.status}`)
   return Buffer.from(await response.arrayBuffer())
 }

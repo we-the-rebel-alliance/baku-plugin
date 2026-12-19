@@ -25,7 +25,7 @@ function frontmatter(text: string): { description: string; content: string } {
   return { description: front.description, content: match[2]!.trim() }
 }
 
-describe("skills in OpenCode 2.5.1", () => {
+describe("skills in OpenCode 2.6.4", () => {
   test("shipped baku skill registers with YAML folded description and content", async () => {
     const pkgDir = join(root, "pkg")
     mkdirSync(join(pkgDir, "dist"), { recursive: true })
@@ -44,7 +44,7 @@ describe("skills in OpenCode 2.5.1", () => {
     const { OpenCode } = await import("@opencode/sdk")
     const plugin = (await import(pathToFileURL(join(pkgDir, "dist", "index.js")).href)).default
     const host = await OpenCode.create({
-      app: { name: "opencode", version: "2.5.1" },
+      app: { name: "opencode", version: "2.6.4" },
       plugins: [plugin],
       database: { path: join(root, "opencode.db") },
       models: { fetch: false },

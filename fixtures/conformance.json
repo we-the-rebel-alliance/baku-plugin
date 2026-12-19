@@ -1,15 +1,15 @@
 {
-  "$comment": "Recorded for @we-the-rebel-alliance/baku-plugin on OpenCode 2.5.1: the status answer an app reads, the namespace line T1 measures, and no bus events.",
+  "$comment": "Recorded for @we-the-rebel-alliance/baku-plugin on OpenCode 2.6.4: the status answer an app reads, the namespace line T1 measures, and no bus events.",
   "plugin": "@we-the-rebel-alliance/baku-plugin",
   "events": {
     "status": {
       "name": "baku",
-      "version": "0.0.5",
+      "version": "0.0.6",
       "host": {
-        "version": "2.5.1",
-        "range": ">=2.4.5 <2.6.0",
+        "version": "2.6.4",
+        "range": ">=2.5.1 <2.7.0",
         "tested": [
-          "2.5.1"
+          "2.6.4"
         ]
       },
       "state": "ready",

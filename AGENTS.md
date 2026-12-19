@@ -49,7 +49,7 @@ src/
   provider/                pinned binary resolution, SHA-256 install/verify, MCP registration
 skills/baku/SKILL.md       agent workflow guide for Psychoscript, spatial checks and renders
 docs/                      MkDocs Material site + generated reference sections
-test/                      unit (Vitest), host (Bun + OpenCode 2.5.1), pack (Bun)
+test/                      unit (Vitest), host (Bun + OpenCode 2.6.4), pack (Bun)
 ```
 
 ## Rules
@@ -67,7 +67,7 @@ test/                      unit (Vitest), host (Bun + OpenCode 2.5.1), pack (Bun
    `manifest/baku.json` and downloaded/verified externally.
 7. **Greenfield:** no compatibility shims, legacy paths, dead exports or app-specific code.
 8. **One binary endpoint:** `ba` resolution and upstream URLs live only in `src/provider/` and `manifest/baku.json`.
-9. **Public OpenCode API only** (`@opencode/plugin` 2.5.1); the kit's forbidden list is final.
+9. **Public OpenCode API only** (`@opencode/plugin` 2.6.4); the kit's forbidden list is final.
 
 ## Contract wiring
 
