@@ -1,5 +1,5 @@
 {
-  "version": "0.7.2",
+  "version": "0.7.5",
   "tools": [
     { "name": "asset_catalog", "readOnly": true },
     { "name": "asset_export", "readOnly": true },

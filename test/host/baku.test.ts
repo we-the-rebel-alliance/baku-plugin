@@ -14,7 +14,7 @@ const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as { ve
 setDefaultTimeout(120_000)
 afterAll(cleanup)
 
-describe("baku-plugin in OpenCode 2.5.1", () => {
+describe("baku-plugin in OpenCode 2.6.4", () => {
   test("registers all 41 non-colliding MCP tools alongside status and report, plus skill and commands", async () => {
     const host = await startHost()
     try {
@@ -87,8 +87,8 @@ describe("baku-plugin in OpenCode 2.5.1", () => {
     }
   })
 
-  test("matches live ba mcp stateless tools when ba 0.7.2 is installed locally", () => {
-    const localBa = "/workspaces/cache/baku/versions/0.7.2/bin/ba"
+  test("matches live ba mcp stateless tools when ba 0.7.5 is installed locally", () => {
+    const localBa = "/workspaces/cache/baku/versions/0.7.5/bin/ba"
     if (!existsSync(localBa)) return
     const meta = {
       "io.modelcontextprotocol/protocolVersion": "2026-07-28",

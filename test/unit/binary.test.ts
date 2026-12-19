@@ -11,14 +11,14 @@ afterAll(() => rmSync(work, { recursive: true, force: true }))
 
 describe("binary resolution", () => {
   test("parses ba version strings", () => {
-    expect(parseBakuVersion("ba 0.7.2 (e31f0da 2026-12-16)")).toBe("0.7.2")
-    expect(parseBakuVersion("0.7.2")).toBe("0.7.2")
+    expect(parseBakuVersion("ba 0.7.5 (9664773 2026-12-18)")).toBe("0.7.5")
+    expect(parseBakuVersion("0.7.5")).toBe("0.7.5")
     expect(parseBakuVersion("unknown")).toBeNull()
   })
 
   test("resolves optionPath and marks non-pinned files unverified", async () => {
     const bin = join(work, "custom-ba")
-    writeFileSync(bin, "#!/bin/sh\necho 'ba 0.7.2'\n")
+    writeFileSync(bin, "#!/bin/sh\necho 'ba 0.7.5'\n")
     chmodSync(bin, 0o755)
     const info = await resolveBinary({
       optionPath: bin,
@@ -34,7 +34,7 @@ describe("binary resolution", () => {
 
   test("resolves BAKU_BIN from environment", async () => {
     const bin = join(work, "env-ba")
-    writeFileSync(bin, "#!/bin/sh\necho 'ba 0.7.2'\n")
+    writeFileSync(bin, "#!/bin/sh\necho 'ba 0.7.5'\n")
     chmodSync(bin, 0o755)
     const info = await resolveBinary({
       packageRoot: root,

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.6 (2026-12-19)
+
+- Upgrade upstream Baku pin to `0.7.5` across `darwin-arm64`, `linux-x64-gnu`, and `win32-x64` (`manifest/baku.json` and `src/constants.ts`).
+- Upgrade `@we-the-rebel-alliance/plugin-contract` to `v0.9.0` and `@opencode/client`, `@opencode/plugin`, and `@opencode/sdk` to `2.6.4`, updating `capabilities.plugin.host` to `>=2.5.1 <2.7.0` (`tested: ["2.6.4"]`).
+- Update `skills/baku/SKILL.md`, docs, `README.md`, `fixtures/conformance.json`, and unit/host tests for Baku `0.7.5` (GPU XPBD cloth, soft-body, and rigid-body bakes, V6 GPU fluids, `ba.bake.maps`, `ba.mesh` GPU/sculpt/SDF tools, `ba.spatial.{clearance,section}`, `ba.image.{stats,diff}`, `ba.texture.*`, `ba.export.glb`, `ba lint` updates, `--worker` farm pinning, and `ba edit` audio/compositor/auto-takes).
+
 ## 0.0.5 (2026-12-16)
 
 - Upgrade upstream Baku pin to `0.7.2` across `darwin-arm64`, `linux-x64-gnu`, and `win32-x64` (`manifest/baku.json`).
