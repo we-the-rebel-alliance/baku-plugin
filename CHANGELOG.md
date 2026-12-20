@@ -1,5 +1,10 @@
 # Changelog
 
+**Pending changes**
+
+- Pin `plugin-contract` `v0.10.0`, commit `2b82d278d07186852382fba26b51f974f3529466`.
+- Check the connection metadata and exported artwork in the packed plugin.
+
 ## 0.0.6 (2026-12-19)
 
 - Upgrade upstream Baku pin to `0.7.5` across `darwin-arm64`, `linux-x64-gnu`, and `win32-x64` (`manifest/baku.json` and `src/constants.ts`).
