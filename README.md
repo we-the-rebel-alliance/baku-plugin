@@ -85,7 +85,7 @@ This plugin declares no separate account flow. Check service and local prerequis
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.6
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.7
 opencode
 ```
 
