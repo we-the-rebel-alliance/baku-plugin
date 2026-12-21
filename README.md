@@ -63,7 +63,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 - **Not for:** 2D charts, SVG/Vega/ECharts plots, tables or diagrams, which belong to `charts-plugin`.
 - **Publishes:** on each `v*` tag on `master`, a GitHub Release containing the packed npm tarball
   `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.10.0`, `@opencode/plugin` `2.6.4`, and upstream
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta`, `@opencode/plugin` `2.6.4`, and upstream
   `anomalyco/baku` `0.7.5` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
 - **Run by:** OpenCode `>=2.5.1 <2.7.0` (tested on `2.6.4`), installed from a GitHub Release tag.
 
@@ -71,7 +71,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.10.0/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta/docs/reference/presentation.md).
 This plugin declares no separate account flow. Check service and local prerequisites before showing it as ready.
 
 ## Highlights

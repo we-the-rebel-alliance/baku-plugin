@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Upgrade `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`.
+- Update `README.md` and `docs/reference/contract.md` for the new contract pin.
+
 ## 0.0.7 (2026-12-20)
 
 - Export `presentation.v1.json` and the SVG and PNG icons for neutral and branded hosts.
