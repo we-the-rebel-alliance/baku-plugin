@@ -10,12 +10,16 @@ Driving headless Blender 5.3 scenes, spatial framing checks, physics bakes, 3D e
 
 ## Publishes
 
-On each `v*` tag on `master`, a GitHub Release containing the packed npm tarball `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
+On each annotated `v<version>` tag on a green commit of `master`, a GitHub Release containing the packed npm tarball `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
 
 ## Consumes
 
-`@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta`, `@opencode/plugin` `2.6.4`, and upstream `anomalyco/baku` `0.7.5` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
+`@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.1, at commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`, `@opencode/plugin` `2.6.7`, and upstream `anomalyco/baku` `0.7.5` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
 
 ## Run by
 
-OpenCode `>=2.5.1 <2.7.0` (tested on `2.6.4`), installed from a GitHub Release tag.
+OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.0-beta` is a beta release for OpenCode `2.6.7`).
+
+## Identity and accounts
+
+Baku is account-free: it signs in to nothing, holds no credentials and has no provider account. `capabilities.accounts` is absent, `presentation.v1.json` carries no connection flow, `status` answers an empty `accounts` list, and every method is `accounts: "none"`. It is installed on the machine as a pinned local binary.

@@ -1,0 +1,583 @@
+import { afterAll, beforeAll, describe, expect, test } from "vitest"
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process"
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, relative, sep } from "node:path"
+import { fileURLToPath } from "node:url"
+import { readLiveStatus } from "../../src/provider/binary.js"
+
+const repo = fileURLToPath(new URL("../../", import.meta.url))
+const wrapper = join(repo, "bin", "mcp.mjs")
+const fake = join(repo, "test", "fixtures", "fake-baku.mjs")
+const liveTools = JSON.parse(readFileSync(join(repo, "test", "fixtures", "live-tools.json"), "utf8")) as {
+  tools: { name: string; readOnly: boolean }[]
+}
+const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as {
+  version: string
+  capabilities: { methods: Record<string, { class: string }> }
+}
+const syntheticCases = JSON.parse(readFileSync(join(repo, "test", "fixtures", "synthetic-cases.json"), "utf8")) as {
+  tools: Record<string, { expectedClass: string; expectedEffect: string; positive: Record<string, unknown> }>
+  negative: { caseId: string; tool: string; args: Record<string, unknown>; code: string; rpcError?: boolean }[]
+}
+
+interface RpcError {
+  readonly code: number
+  readonly message: string
+}
+
+interface ToolAnswer {
+  readonly result?: { readonly content?: { readonly text?: string }[]; readonly structuredContent?: Record<string, unknown>; readonly isError?: boolean }
+  readonly error?: RpcError
+}
+
+class McpClient {
+  private readonly child: ChildProcessWithoutNullStreams
+  private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (reason: RpcError) => void }>()
+  private nextId = 1
+  private buffer = ""
+  private stderr = ""
+
+  private constructor(child: ChildProcessWithoutNullStreams) {
+    this.child = child
+    child.stdout.setEncoding("utf8")
+    child.stderr.setEncoding("utf8")
+    child.stderr.on("data", (chunk: string) => {
+      this.stderr += chunk
+    })
+    child.stdout.on("data", (chunk: string) => {
+      this.buffer += chunk
+      let index = this.buffer.indexOf("\n")
+      while (index !== -1) {
+        const line = this.buffer.slice(0, index).trim()
+        this.buffer = this.buffer.slice(index + 1)
+        if (line !== "") {
+          const message = JSON.parse(line) as { id?: number; result?: unknown; error?: RpcError }
+          if (typeof message.id === "number") {
+            const waiting = this.pending.get(message.id)
+            this.pending.delete(message.id)
+            if (waiting !== undefined) {
+              if (message.error !== undefined) waiting.reject(message.error)
+              else waiting.resolve(message.result)
+            }
+          }
+        }
+        index = this.buffer.indexOf("\n")
+      }
+    })
+    child.on("exit", (code) => {
+      for (const waiting of this.pending.values()) waiting.reject({ code: -32000, message: `MCP server exited with ${code}: ${this.stderr.slice(0, 200)}` })
+      this.pending.clear()
+    })
+  }
+
+  static async start(options: { readonly base: string; readonly root: string; readonly session?: string; readonly pinned?: string[] }): Promise<McpClient> {
+    const stateDir = join(options.base, "state")
+    mkdirSync(stateDir, { recursive: true })
+    writeFileSync(join(stateDir, "control.json"), JSON.stringify({ root: options.root }))
+    const env = {
+      ...process.env,
+      BAKU_FAKE_STATE_DIR: stateDir,
+      BAKU_FAKE_ROOT: options.root,
+      XDG_DATA_HOME: join(options.base, "xdg-data"),
+    }
+    const serverArgs = options.pinned ?? [fake, "mcp", "--session", options.session ?? "main"]
+    const child = spawn(process.execPath, [wrapper, ...serverArgs], { cwd: options.base, env, stdio: ["pipe", "pipe", "pipe"] })
+    const client = new McpClient(child)
+    await client.request("ping", {})
+    return client
+  }
+
+  request(method: string, params?: Record<string, unknown>): Promise<unknown> {
+    const id = this.nextId++
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject })
+      this.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, ...(params === undefined ? {} : { params }) })}\n`)
+    })
+  }
+
+  async toolsList(): Promise<{ name: string; readOnlyHint?: boolean }[]> {
+    const result = (await this.request("tools/list", {})) as { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] }
+    return result.tools.map((tool) => ({ name: tool.name, ...(tool.annotations?.readOnlyHint === undefined ? {} : { readOnlyHint: tool.annotations.readOnlyHint }) }))
+  }
+
+  async call(name: string, args: Record<string, unknown> = {}): Promise<ToolAnswer> {
+    try {
+      return { result: (await this.request("tools/call", { name, arguments: args })) as ToolAnswer["result"] }
+    } catch (error) {
+      return { error: error as RpcError }
+    }
+  }
+
+  async ok(name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+    const answer = await this.call(name, args)
+    expect(answer.error, `${name} returned RPC error`).toBeUndefined()
+    expect(answer.result?.isError, `${name} returned an error: ${answer.result?.content?.[0]?.text ?? ""}`).not.toBe(true)
+    return answer.result?.structuredContent ?? {}
+  }
+
+  async failed(name: string, args: Record<string, unknown> = {}, code: string): Promise<string> {
+    const answer = await this.call(name, args)
+    if (answer.error !== undefined) {
+      expect(answer.error.message, `${name} RPC error code`).toContain(code)
+      return answer.error.message
+    }
+    expect(answer.result?.isError, `${name} should refuse with ${code}`).toBe(true)
+    const text = answer.result?.content?.[0]?.text ?? ""
+    expect(text, `${name} refusal code`).toContain(code)
+    return text
+  }
+
+  async close(): Promise<void> {
+    if (this.child.exitCode !== null) return
+    this.child.stdin.end()
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        this.child.kill("SIGKILL")
+        resolve()
+      }, 2_000)
+      this.child.once("exit", () => {
+        clearTimeout(timer)
+        resolve()
+      })
+    })
+  }
+}
+
+const temporary = mkdtempSync(join(tmpdir(), "baku-synthetic-"))
+let counter = 0
+
+function world(): { base: string; root: string; stateDir: string; outside: string } {
+  const base = join(temporary, `case-${++counter}`)
+  const root = join(base, "workspace")
+  const stateDir = join(base, "state")
+  const outside = join(base, "outside")
+  for (const dir of [root, join(root, "assets"), join(root, "out"), stateDir, outside]) mkdirSync(dir, { recursive: true })
+  return { base, root, stateDir, outside }
+}
+
+function readState(stateDir: string): Record<string, unknown> {
+  try {
+    return JSON.parse(readFileSync(join(stateDir, "state.json"), "utf8")) as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
+function readEffectiveState(stateDir: string): Record<string, unknown> {
+  const state = readState(stateDir)
+  delete state.dispatches
+  return state
+}
+
+function filesUnder(base: string): Record<string, string> {
+  const found: Record<string, string> = {}
+  if (!existsSync(base)) return found
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) walk(path)
+      else if (entry.isFile()) found[relative(base, path).split(sep).join("/")] = readFileSync(path, "utf8")
+    }
+  }
+  walk(base)
+  return found
+}
+
+beforeAll(() => {
+  chmodSync(wrapper, 0o755)
+  chmodSync(fake, 0o755)
+})
+
+afterAll(() => rmSync(temporary, { recursive: true, force: true }))
+
+describe("synthetic Baku MCP through bin/mcp.mjs", () => {
+  test("tool catalogue matches the manifest and classifies read, modifying and local export tools", async () => {
+    const { base, root } = world()
+    const client = await McpClient.start({ base, root })
+    try {
+      const discovered = await client.request("server/discover", {})
+      expect(JSON.stringify(discovered)).toContain("2026-07-28")
+      const initialized = (await client.request("initialize", { protocolVersion: "2025-11-25" })) as { serverInfo?: { name?: string } }
+      expect(initialized.serverInfo?.name).toBe("baku")
+
+      const listed = await client.toolsList()
+      const liveNames = liveTools.tools.map((tool) => tool.name).sort()
+      expect(listed.map((tool) => tool.name).sort()).toEqual(liveNames)
+      const manifestNames = Object.keys(pkg.capabilities.methods)
+        .filter((name) => name.startsWith("mcp:"))
+        .map((name) => name.slice(4))
+        .sort()
+      expect(manifestNames).toEqual(liveNames)
+      expect(Object.keys(pkg.capabilities.methods).sort()).toEqual(["report", "status", ...manifestNames.map((name) => `mcp:${name}`)].sort())
+      expect(Object.keys(syntheticCases.tools).sort()).toEqual(liveNames)
+      for (const name of liveNames) {
+        expect(syntheticCases.tools[name]?.expectedClass, name).toBe(pkg.capabilities.methods[`mcp:${name}`]?.class)
+      }
+      expect(new Set(Object.values(syntheticCases.tools).map((entry) => entry.expectedEffect))).toEqual(
+        new Set(["read", "modify", "local-export", "delete", "admin"]),
+      )
+      expect(new Set(syntheticCases.negative.map((entry) => entry.caseId)).size).toBe(syntheticCases.negative.length)
+
+      const readTools = listed.filter((tool) => tool.readOnlyHint === true).map((tool) => tool.name)
+      const manifestRead = manifestNames.filter((name) => pkg.capabilities.methods[`mcp:${name}`]?.class === "read")
+      const localExports = ["asset_export", "image_save", "render_contact_sheet", "render_frame", "render_sequence"]
+      const deletes = ["bake_clear", "session_shutdown"]
+      const admins = ["script_run"]
+      expect(readTools.sort()).toEqual([...manifestRead].sort())
+      for (const name of localExports) {
+        expect(pkg.capabilities.methods[`mcp:${name}`]?.class).toBe("export")
+        expect(listed.find((tool) => tool.name === name)?.readOnlyHint, `${name} writes local files, so it is not read-only`).toBe(false)
+      }
+      expect(pkg.capabilities.methods["mcp:asset_catalog"]?.class).toBe("write")
+      expect(listed.find((tool) => tool.name === "asset_catalog")?.readOnlyHint).toBe(false)
+      for (const name of deletes) expect(pkg.capabilities.methods[`mcp:${name}`]?.class).toBe("delete")
+      for (const name of admins) expect(pkg.capabilities.methods[`mcp:${name}`]?.class).toBe("admin")
+      expect(manifestRead).not.toContain("asset_catalog")
+    } finally {
+      await client.close()
+    }
+  })
+
+  test("every declared tool has a positive synthetic path with its observable effect", async () => {
+    const { base, root, stateDir } = world()
+    writeFileSync(join(root, "assets", "scene.blend"), "BLEND\n")
+    writeFileSync(join(root, "assets", "model.blend"), "LIB\n")
+    writeFileSync(join(root, "assets", "asset.glb"), "GLB\n")
+    const client = await McpClient.start({ base, root })
+    const seen = new Set<string>()
+    let sequenceJob = ""
+    const run = async (tool: string, args: Record<string, unknown>, effect?: (before: string, after: string, filesBefore: Record<string, string>, filesAfter: Record<string, string>) => void) => {
+      seen.add(tool)
+      const fixtureCase = syntheticCases.tools[tool]
+      expect(fixtureCase, `${tool} has a fixture row`).toBeDefined()
+      expect(args, `${tool} uses the deterministic fixture input`).toEqual(fixtureCase?.positive)
+      const before = JSON.stringify(readEffectiveState(stateDir))
+      const filesBefore = filesUnder(root)
+      const output = await client.ok(tool, args)
+      const after = JSON.stringify(readEffectiveState(stateDir))
+      const filesAfter = filesUnder(root)
+      const declaredClass = pkg.capabilities.methods[`mcp:${tool}`]?.class
+      expect(declaredClass, tool).toBeDefined()
+      expect(declaredClass, tool).toBe(fixtureCase?.expectedClass)
+      if (declaredClass === "read") {
+        expect(after, `${tool} is class read and must not change fake state`).toBe(before)
+        expect(filesAfter, `${tool} is class read and must not write files`).toEqual(filesBefore)
+      }
+      effect?.(before, after, filesBefore, filesAfter)
+      return output
+    }
+    try {
+      await run("session_open", { session: "main", path: "assets/scene.blend" }, (before, after) => {
+        expect(before).not.toBe(after)
+        expect(after).toContain('"scene.blend"')
+      })
+      await run("session_reset", { session: "other" }, (before, after, filesBefore, filesAfter) => {
+        expect(before).not.toBe(after)
+        expect(filesAfter).toEqual(filesBefore)
+      })
+      expect((await run("session_list", {})).sessions).toHaveLength(2)
+      expect((await run("session_ping", { session: "main" })).blender_version).toBe("5.3.0")
+      expect((await run("session_info", { session: "main" })).session).toBe("main")
+      await run("session_save", { session: "main", path: "saves/main.blend" }, (_before, _after, _fb, filesAfter) => {
+        expect(filesAfter["saves/main.blend"]).toContain("BLENDER")
+      })
+      expect((await run("scene_inspect", { session: "main" })).count).toBe(3)
+      expect((await run("scene_object_inspect", { session: "main", name: "Cube" })).object).toMatchObject({ name: "Cube" })
+      expect((await run("scene_overlaps", { session: "main", objects: ["Cube"] })).overlaps).toEqual([])
+      expect((await run("scene_validate", { session: "main" })).valid).toBe(true)
+      expect((await run("camera_project", { session: "main", objects: ["Cube"] })).points).toEqual([])
+      await run("camera_fit", { session: "main", points: [], apply: true }, (before, after) => {
+        expect(before).not.toBe(after)
+      })
+      await run("mesh_bmesh_ops", { session: "main", ops: "subdivide" }, (before, after) => {
+        expect(before).not.toBe(after)
+      })
+      await run("snapshot_save", { session: "main", name: "base" }, (_before, after) => {
+        expect(after).toContain('"base"')
+      })
+      expect((await run("snapshot_diff", { session: "main" })).added).toEqual([])
+      await run("script_run", { session: "main", code: "ADD_OBJECT" }, (_before, after) => {
+        expect(after).toContain("ScriptObject")
+      })
+      for (const [tool, path] of [
+        ["render_frame", "frame.png"],
+        ["render_contact_sheet", "sheet.png"],
+        ["render_sequence", "sequence.mp4"],
+        ["image_save", "image.png"],
+        ["asset_export", "model.glb"],
+      ] as const) {
+        const beforeObjects = JSON.stringify((readState(stateDir).sessions as Record<string, { objects: unknown[] }>).main?.objects)
+        const output = await run(
+          tool,
+          tool === "render_contact_sheet" ? { session: "main", path, views: [{ label: "hero" }] } : { session: "main", path },
+          (_before, after, _filesBefore, filesAfter) => {
+            expect(filesAfter[`out/${path}`], `${tool} wrote its local export`).toBeDefined()
+            const afterObjects = JSON.stringify((JSON.parse(after).sessions as Record<string, { objects: unknown[] }>).main?.objects)
+            expect(afterObjects, `${tool} leaves the scene unchanged`).toBe(beforeObjects)
+          },
+        )
+        expect(output.path, tool).toBe(join(root, "out", path))
+        if (tool === "render_sequence") sequenceJob = String(output.job_id)
+      }
+      await run("bake_physics", { session: "main", type: "CLOTH" }, (_before, after) => {
+        expect(after).toContain("CLOTH")
+      })
+      await run("bake_clear", { session: "main" }, (_before, after) => {
+        expect(after).not.toContain("CLOTH")
+      })
+      expect((await run("asset_library", {})).assets).toEqual(["asset.glb", "model.blend", "scene.blend"])
+      await run("asset_catalog", { path: "." }, (_before, after) => {
+        expect(after).toContain("assetCatalog")
+      })
+      await run("asset_load", { session: "main", path: "model.blend" }, (before, after) => {
+        expect(before).not.toBe(after)
+        expect(after).toContain('"model.blend"')
+      })
+      await run("asset_import", { session: "main", path: "asset.glb" }, (before, after) => {
+        expect(before).not.toBe(after)
+        expect(after).toContain('"asset.glb"')
+      })
+      expect((await run("schema_search", { query: "render" })).results).toEqual([])
+      expect((await run("schema_describe", { name: "Image" })).name).toBe("Image")
+      expect((await run("ba_describe", { command: "render.frame" })).command).toBe("render.frame")
+      expect((await run("config_get", {})).config).toEqual({})
+      await run("config_set", { values: { samples: 8 } }, (_before, after) => {
+        expect((JSON.parse(after) as { config: unknown }).config).toEqual({ samples: 8 })
+      })
+      expect((await run("job_list", {})).jobs).toHaveLength(1)
+      expect((await run("job_status", { job_id: sequenceJob })).status).toBe("complete")
+      expect((await run("job_wait", { job_id: sequenceJob })).status).toBe("complete")
+      expect((await run("job_cancel", { job_id: sequenceJob })).cancelled).toBe(false)
+      await run("task", { id: "task-a", title: "Review", status: "open" }, (_before, after) => {
+        expect(after).toContain('"task-a"')
+      })
+      await run("put", { key: "note", value: { a: 1 } }, (_before, after) => {
+        expect(after).toContain('"note"')
+      })
+      expect((await run("wait", {})).tasks).toHaveLength(1)
+      await run("snapshot_restore", { session: "main", name: "base" }, (before, after) => {
+        expect(before).not.toBe(after)
+        const objects = ((JSON.parse(after).sessions as Record<string, { objects: { name: string }[] }>).main?.objects ?? []).map((object) => object.name)
+        expect(objects).toEqual(["Cube", "Camera", "scene.blend"])
+      })
+      await run("session_shutdown", { session: "other" }, (_before, after) => {
+        expect(after).not.toContain('"other"')
+        expect(after).toContain('"main"')
+      })
+      expect(seen.size).toBe(liveTools.tools.length)
+      expect([...seen].sort()).toEqual(Object.keys(syntheticCases.tools).sort())
+    } finally {
+      await client.close()
+    }
+  })
+
+  test("sessions are selected, owned per name, and probed with the configured default", async () => {
+    const { base, root, stateDir } = world()
+    const client = await McpClient.start({ base, root, session: "film" })
+    try {
+      const film = await client.ok("session_reset", { session: "film" })
+      expect(film.session).toBe("film")
+      await client.ok("session_reset", { session: "other" })
+      await client.ok("script_run", { session: "film", code: "ADD_OBJECT" })
+      const other = await client.ok("scene_inspect", { session: "other" })
+      expect((other.objects as unknown[]).length).toBe(2)
+      const defaultCall = await client.ok("scene_inspect", {})
+      expect(defaultCall.session).toBe("film")
+      expect((defaultCall.objects as { name: string }[]).some((object) => object.name === "ScriptObject")).toBe(true)
+      await client.failed("scene_inspect", { session: "missing" }, "SESSION_NOT_FOUND")
+      const anonymous = await client.ok("session_open", {})
+      expect(anonymous.session).not.toBe("film")
+      expect((await client.ok("session_list", {})).sessions).toHaveLength(3)
+
+      const live = await readLiveStatus(fake, "film", stateDir)
+      expect(live.blenderVersion).toBe("5.3.0")
+      const probeEnv = { ...process.env, BAKU_RUNTIME_DIR: stateDir, BAKU_FAKE_STATE_DIR: stateDir }
+      const filmProbe = spawnSync(fake, ["--session", "film", "--no-start", "session.ping"], { env: probeEnv, encoding: "utf8" })
+      expect(filmProbe.status).toBe(0)
+      expect(JSON.parse(filmProbe.stdout)).toMatchObject({ ok: true, session: "film" })
+      const missingProbe = spawnSync(fake, ["--session", "missing", "--no-start", "session.ping"], { env: probeEnv, encoding: "utf8" })
+      expect(missingProbe.status).toBe(1)
+
+      await client.ok("session_shutdown", { session: "film" })
+      const listed = (await client.ok("session_list", {})).sessions as { session: string }[]
+      expect(listed.map((entry) => entry.session).sort()).toEqual(["other", String(anonymous.session)])
+      expect(readState(stateDir).sessions).not.toHaveProperty("film")
+    } finally {
+      await client.close()
+    }
+  })
+
+  test("enforces request_key idempotency, run_scripts policy and session_save no-overwrite", async () => {
+    const { base, root, stateDir } = world()
+    writeFileSync(join(root, "assets", "scripted.blend"), "BLEND\nRUN_SCRIPT\n")
+    mkdirSync(join(root, "saves"), { recursive: true })
+    writeFileSync(join(root, "saves", "existing.blend"), "KEEP\n")
+    const client = await McpClient.start({ base, root })
+    try {
+      const skipped = await client.ok("session_open", { session: "plain", path: "assets/scripted.blend" })
+      expect(skipped.scripts_skipped).toBe(1)
+      const plainObjects = (await client.ok("scene_inspect", { session: "plain" })).objects as { name: string }[]
+      expect(plainObjects.some((object) => object.name === "FileScript")).toBe(false)
+
+      const ran = await client.ok("session_open", { session: "trusted", path: "assets/scripted.blend", run_scripts: true })
+      expect(ran.scripts_run).toBe(1)
+      const trustedObjects = (await client.ok("scene_inspect", { session: "trusted" })).objects as { name: string }[]
+      expect(trustedObjects.some((object) => object.name === "FileScript")).toBe(true)
+      await client.failed("session_open", { session: "bad", run_scripts: true }, "INPUT_INVALID")
+      await client.failed("session_open", { session: "bad", path: "assets/scripted.blend", run_scripts: "yes" }, "INPUT_INVALID")
+
+      const first = await client.ok("session_reset", { session: "film", width: 640, request_key: "film-reset-1" })
+      expect(first.width).toBe(640)
+      await client.ok("script_run", { session: "film", code: "ADD_OBJECT" })
+      const retry = await client.ok("session_reset", { session: "film", width: 640, request_key: "film-reset-1" })
+      expect(retry).toEqual(first)
+      expect((await client.ok("session_info", { session: "film" })).script_runs).toBe(1)
+      const filmObjects = (await client.ok("scene_inspect", { session: "film" })).objects as { name: string }[]
+      expect(filmObjects.some((object) => object.name === "ScriptObject")).toBe(true)
+      await client.failed("session_reset", { session: "film", width: 800, request_key: "film-reset-1" }, "REQUEST_KEY_CONFLICT")
+      await client.failed("session_open", { session: "film", path: "assets/scripted.blend", request_key: "film-reset-1" }, "REQUEST_KEY_CONFLICT")
+      await client.failed("session_reset", { session: "film", request_key: " " }, "INPUT_INVALID")
+      const anonymous = await client.ok("session_reset", { request_key: "anon-1" })
+      const anonymousRetry = await client.ok("session_reset", { request_key: "anon-1" })
+      expect(anonymousRetry.session).toBe(anonymous.session)
+
+      await client.failed("session_save", { session: "film", path: "saves/existing.blend" }, "PATH_EXISTS")
+      expect(readFileSync(join(root, "saves", "existing.blend"), "utf8")).toBe("KEEP\n")
+      await client.ok("session_save", { session: "film", path: "saves/new.blend" })
+      await client.failed("session_save", { session: "film", path: "saves/new.blend" }, "PATH_EXISTS")
+      expect((readState(stateDir) as { dispatches?: Record<string, number> }).dispatches?.session_reset).toBeGreaterThanOrEqual(5)
+    } finally {
+      await client.close()
+    }
+  })
+
+  test("asset, script, save and render paths stay inside their workspace scopes", async () => {
+    const { base, root, stateDir, outside } = world()
+    writeFileSync(join(outside, "keep.txt"), "untouched\n")
+    writeFileSync(join(root, "assets", "asset.glb"), "GLB\n")
+    const client = await McpClient.start({ base, root })
+    const outsideBefore = filesUnder(outside)
+    try {
+      await client.ok("session_reset", { session: "main" })
+      const pathCases = syntheticCases.negative.filter((entry) => entry.code === "PATH_REFUSED")
+      expect(pathCases.length).toBeGreaterThanOrEqual(11)
+      for (const entry of pathCases) {
+        await client.failed(entry.tool, entry.args, entry.code)
+      }
+      await client.failed("asset_load", { session: "main", path: join(outside, "keep.txt") }, "PATH_REFUSED")
+      await client.failed("script_run", { session: "main", path: join(outside, "keep.txt") }, "PATH_REFUSED")
+      symlinkSync(outside, join(root, "out", "link"), "dir")
+      await client.failed("render_frame", { session: "main", path: "link/escape.png" }, "PATH_REFUSED")
+      expect(filesUnder(outside)).toEqual(outsideBefore)
+      expect(existsSync(join(outside, "escape.png"))).toBe(false)
+      expect(existsSync(join(process.cwd(), "frame.png"))).toBe(false)
+      expect((await client.ok("scene_inspect", { session: "main" })).count).toBe(2)
+
+      await client.ok("asset_import", { session: "main", path: "asset.glb" })
+      const rendered = await client.ok("render_frame", { session: "main", path: "frame.png" })
+      expect(rendered.path).toBe(join(root, "out", "frame.png"))
+      expect(existsSync(join(root, "out", "frame.png"))).toBe(true)
+      expect(filesUnder(outside)).toEqual(outsideBefore)
+      expect(readState(stateDir).sessions).toHaveProperty("main")
+    } finally {
+      await client.close()
+    }
+  })
+
+  test("failures, rollback, cancellation and unknown operations return explicit synthetic outcomes", async () => {
+    const { base, root, stateDir } = world()
+    const client = await McpClient.start({ base, root })
+    try {
+      await client.ok("session_reset", { session: "main" })
+      const unknown = await client.call("missing_tool", {})
+      expect(unknown.error?.code).toBe(-32602)
+      expect(unknown.error?.message).toContain("UNKNOWN_TOOL")
+      await client.failed("scene_object_inspect", { session: "main", name: "Nope" }, "OBJECT_NOT_FOUND")
+
+      writeFileSync(join(stateDir, "control.json"), JSON.stringify({ root, renderFailure: true }))
+      const beforeRender = JSON.stringify(readEffectiveState(stateDir))
+      await client.failed("render_frame", { session: "main", path: "fail.png" }, "RENDER_FAILED")
+      expect(existsSync(join(root, "out", "fail.png"))).toBe(false)
+      expect(JSON.stringify(readEffectiveState(stateDir))).toBe(beforeRender)
+
+      writeFileSync(join(stateDir, "control.json"), JSON.stringify({ root, uncertainTools: ["render_frame"] }))
+      const beforeUncertain = (readState(stateDir) as { dispatches?: Record<string, number> }).dispatches?.render_frame ?? 0
+      await client.failed("render_frame", { session: "main", path: "uncertain.png" }, "UNCERTAIN")
+      expect(existsSync(join(root, "out", "uncertain.png"))).toBe(true)
+      expect((readState(stateDir) as { dispatches?: Record<string, number> }).dispatches?.render_frame).toBe(beforeUncertain + 1)
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect((readState(stateDir) as { dispatches?: Record<string, number> }).dispatches?.render_frame).toBe(beforeUncertain + 1)
+
+      writeFileSync(join(stateDir, "control.json"), JSON.stringify({ root }))
+      const beforeScript = JSON.stringify((readState(stateDir).sessions as Record<string, unknown>).main)
+      await client.failed("script_run", { session: "main", code: "FAIL" }, "SCRIPT_FAILED")
+      expect(JSON.stringify((readState(stateDir).sessions as Record<string, unknown>).main)).toBe(beforeScript)
+      expect(existsSync(join(root, "out", "script-rollback.txt"))).toBe(false)
+      const rolledBack = await client.ok("script_run", { session: "main", code: "TEMP", rollback: true })
+      expect(rolledBack.rolled_back).toBe(true)
+      expect(rolledBack.objects).toBe(2)
+      const wrote = await client.ok("script_run", { session: "main", code: "WRITE" })
+      expect(existsSync(String(wrote.wrote))).toBe(true)
+
+      const held = await client.ok("render_sequence", { session: "main", path: "held.mp4", background: true, hold: true })
+      expect(held.status).toBe("running")
+      expect(existsSync(join(root, "out", "held.mp4"))).toBe(false)
+      expect((await client.ok("job_status", { job_id: held.job_id })).status).toBe("running")
+      expect((await client.ok("job_wait", { job_id: held.job_id })).status).toBe("running")
+      expect((await client.ok("job_cancel", { job_id: held.job_id })).status).toBe("cancelled")
+      expect(existsSync(join(root, "out", "held.mp4"))).toBe(false)
+      const waited = await client.ok("job_wait", { job_id: held.job_id })
+      expect(waited.status).toBe("cancelled")
+      expect(waited.written).toBe(false)
+      await client.failed("job_cancel", { job_id: "missing" }, "JOB_NOT_FOUND")
+
+      const done = await client.ok("render_sequence", { session: "main", path: "done.mp4", background: true })
+      expect(done.status).toBe("complete")
+      expect(existsSync(join(root, "out", "done.mp4"))).toBe(true)
+      expect((await client.ok("job_status", { job_id: done.job_id })).status).toBe("complete")
+      expect((await client.ok("job_cancel", { job_id: done.job_id })).cancelled).toBe(false)
+
+      writeFileSync(join(stateDir, "control.json"), JSON.stringify({ root, extraTools: ["rogue_tool"] }))
+      const listed = (await client.toolsList()).map((tool) => tool.name)
+      expect(listed).toContain("rogue_tool")
+      expect(liveTools.tools.map((tool) => tool.name)).not.toContain("rogue_tool")
+    } finally {
+      await client.close()
+    }
+  })
+
+  test("the wrapper refuses a tampered pinned binary before spawning it", () => {
+    const { base, root, stateDir } = world()
+    const result = spawnSync(process.execPath, [wrapper, "--pinned", "0".repeat(64), "1".repeat(64), fake, "mcp"], {
+      cwd: base,
+      env: { ...process.env, BAKU_FAKE_STATE_DIR: stateDir, BAKU_FAKE_ROOT: root, XDG_DATA_HOME: join(base, "xdg-data") },
+      encoding: "utf8",
+      timeout: 5_000,
+    })
+    expect(result.status).toBe(78)
+    expect(result.stderr).toContain("BINARY_UNVERIFIED")
+  })
+
+  test("a matching pinned wrapper verifies both binaries and proxies the MCP server", async () => {
+    const { base, root, stateDir } = world()
+    const binDir = join(base, "native")
+    mkdirSync(binDir, { recursive: true })
+    cpSync(fake, join(binDir, "ba"))
+    cpSync(join(repo, "test", "fixtures", "live-tools.json"), join(binDir, "live-tools.json"))
+    writeFileSync(join(binDir, "ba-daemon"), "synthetic daemon\n")
+    chmodSync(join(binDir, "ba"), 0o755)
+    const baHash = spawnSync("sha256sum", [join(binDir, "ba")], { encoding: "utf8" }).stdout.split(/\s+/)[0]!
+    const daemonHash = spawnSync("sha256sum", [join(binDir, "ba-daemon")], { encoding: "utf8" }).stdout.split(/\s+/)[0]!
+    expect(statSync(join(binDir, "ba")).size).toBeGreaterThan(0)
+    const client = await McpClient.start({ base, root, pinned: ["--pinned", baHash, daemonHash, join(binDir, "ba"), "mcp", "--session", "main"] })
+    try {
+      const tools = await client.toolsList()
+      expect(tools.map((tool) => tool.name).sort()).toEqual(liveTools.tools.map((tool) => tool.name).sort())
+      expect(readState(stateDir)).toEqual({})
+      expect(existsSync(join(stateDir, "state.json"))).toBe(false)
+    } finally {
+      await client.close()
+    }
+  })
+})

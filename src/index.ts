@@ -1,5 +1,5 @@
 import { Plugin } from "@opencode/plugin"
-import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
+import { assertHost, type HostRegistration, register } from "@we-the-rebel-alliance/plugin-contract/register"
 import { registerDoctorCommand, registerInstallCommand, registerStatusCommand, registerStopDaemonsCommand } from "./commands.js"
 import { createHandlers } from "./handlers/index.js"
 import { manifest, packageVersion } from "./manifest.js"
@@ -9,7 +9,7 @@ import { readSkills, registerSkills } from "./skills.js"
 
 export default Plugin.define({
   id: manifest.plugin.name,
-  async setup(ctx) {
+  async setup(ctx, hostRegister?: HostRegistration["register"]) {
     assertHost(ctx, manifest)
     const skills = readSkills()
     const parsed = parseOptions(ctx.options)
@@ -21,7 +21,7 @@ export default Plugin.define({
         hostVersion: ctx.app.version,
         report: provider.report,
       })
-      const registration = await register(ctx, manifest, handlers, { telemetry: { version: packageVersion } })
+      const registration = await (hostRegister ?? register)(ctx, manifest, handlers, { localMachine: true, telemetry: { version: packageVersion } })
       const skillRegistration = await registerSkills(ctx, skills)
       const statusCmd = await registerStatusCommand(ctx, manifest, provider)
       const doctorCmd = await registerDoctorCommand(ctx, provider)

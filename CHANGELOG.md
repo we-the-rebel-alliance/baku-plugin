@@ -1,9 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.0.0-beta (2026-12-27)
 
-- Upgrade `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`.
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.1, commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`.
+- Bump the beta host baseline from exact OpenCode `2.6.6` to exact OpenCode `2.6.7`, updating `@opencode/client`, `@opencode/plugin` and `@opencode/sdk` to `2.6.7` and keeping `tested` empty.
+- Upgrade `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`, and migrate `capabilities` to version 2 with exact OpenCode `2.6.6` support, empty `tested`, and `@opencode/client`, `@opencode/plugin` and `@opencode/sdk` `2.6.6`.
+- Keep the plugin account-free: no `accounts` block, no connection sidecar, no sign-in, and an empty status account list.
+- Confirm all 41 synthetic MCP tools against the manifest, with read, modifying, local export, delete and admin classes; add deterministic synthetic MCP coverage for sessions, asset and output path scopes, unknown tools, cancellation, render failure, rollback and no host-workspace writes.
+- Mark export, delete, admin and non-local write methods `effect: "ask"`; with `plugin.localMachine: true`, ordinary local methods follow the person's rules under `access: "all"`, ask under `ask-changes`, and are refused under `read-only`, with no automatic repeats.
+- Keep `allowUntestedHost` ignored without a bypass, confine provider download cancellation, refresh skills, generated docs, tests, presentation checks and the packed metadata for the `0.0.0-beta` release.
+- Fix synthetic outcomes: local exports no longer advertise `readOnlyHint`, `session_save` refuses existing paths, `request_key` retries and conflicts are enforced, `run_scripts` controls embedded file scripts, uncertain responses after dispatch are modelled, and the original pinned real Baku 0.7.5 catalogue parity test runs against its recorded fixture without a binary.
 - Update `README.md` and `docs/reference/contract.md` for the new contract pin.
+- Tighten tool, namespace and skill descriptions, remove dead diagnostic fields and fixture helpers, correct workspace path examples and documentation drift, and refresh generated bundles and fixtures.
 
 ## 0.0.7 (2026-12-20)
 

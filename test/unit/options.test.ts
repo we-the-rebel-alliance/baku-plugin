@@ -19,7 +19,7 @@ describe("parseOptions", () => {
     const res = parseOptions({
       path: " /usr/local/bin/ba ",
       verifyBinary: false,
-      installDir: "/workspaces/cache/baku-plugin",
+      installDir: "/tmp/baku-plugin-install",
       session: "film-01",
       runtimeDir: "/tmp/baku-rt",
       noOutputSchema: true,
@@ -31,7 +31,7 @@ describe("parseOptions", () => {
       options: {
         path: "/usr/local/bin/ba",
         verifyBinary: false,
-        installDir: "/workspaces/cache/baku-plugin",
+        installDir: "/tmp/baku-plugin-install",
         session: "film-01",
         runtimeDir: "/tmp/baku-rt",
         noOutputSchema: true,

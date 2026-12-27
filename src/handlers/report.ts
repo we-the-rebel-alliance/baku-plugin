@@ -10,7 +10,7 @@ interface ReportParts {
 
 export function reportHandler(parts: ReportParts): MethodHandler {
   return {
-    description: "Read Baku's diagnostic report: pinned binary, Blender version, running daemons, GPU/CPU backend and next step.",
+    description: "Read Baku's diagnostics: binary verification, Blender version, daemons, GPU/CPU Cycles backend and next step. No inputs. Use for setup faults; use status for readiness.",
     input: EMPTY,
     output: REPORT_SCHEMA,
     async run(_input, call) {

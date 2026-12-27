@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
 
-describe("NOTICE and brand guard", () => {
+describe("NOTICE", () => {
   test("NOTICE attributes Baku GPL-3.0-or-later separation and inlined yaml", () => {
     const notice = readFileSync(join(root, "NOTICE"), "utf8")
     expect(notice).toContain("MIT licensed")

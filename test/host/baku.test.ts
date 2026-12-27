@@ -1,6 +1,5 @@
 import "./isolate.js"
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test"
-import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -9,12 +8,15 @@ import { cleanup, startHost } from "./harness.js"
 
 const repo = fileURLToPath(new URL("../../", import.meta.url))
 const liveFixture = JSON.parse(readFileSync(join(repo, "test", "fixtures", "live-tools.json"), "utf8")) as { tools: { name: string }[] }
-const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as { version: string; capabilities: { methods: Record<string, unknown> } }
+const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as {
+  version: string
+  capabilities: { methods: Record<string, { class: string }> }
+}
 
 setDefaultTimeout(120_000)
 afterAll(cleanup)
 
-describe("baku-plugin in OpenCode 2.6.4", () => {
+describe("baku-plugin in OpenCode 2.6.7", () => {
   test("registers all 41 non-colliding MCP tools alongside status and report, plus skill and commands", async () => {
     const host = await startHost()
     try {
@@ -36,7 +38,15 @@ describe("baku-plugin in OpenCode 2.6.4", () => {
 
       const status = await host.call("status", {})
       expect(status.ok).toBe(true)
-      if (status.ok) expect(status.output).toMatchObject({ name: "baku", version: pkg.version, state: "ready", accounts: [] })
+      if (status.ok) {
+        expect(status.output).toMatchObject({
+          name: "baku",
+          version: pkg.version,
+          host: { version: "2.6.7", range: "2.6.7", tested: [] },
+          state: "ready",
+          accounts: [],
+        })
+      }
 
       const report = await host.call("report", {})
       expect(report.ok).toBe(true)
@@ -46,7 +56,7 @@ describe("baku-plugin in OpenCode 2.6.4", () => {
     }
   })
 
-  test("enforces read-only access rules across read, write, export, delete and admin methods", async () => {
+  test("enforces read-only access rules across every read, write, export, delete and admin method", async () => {
     const host = await startHost({ options: { access: "read-only" } })
     try {
       const agents = (await host.probe().agent.list()) as {
@@ -54,18 +64,102 @@ describe("baku-plugin in OpenCode 2.6.4", () => {
       }
       for (const agent of agents.data) {
         if (evaluate(agent.permissions as never, "*", "*") === "deny") continue
-        expect(evaluate(agent.permissions as never, "baku.status", "*")).toBe("allow")
-        expect(evaluate(agent.permissions as never, "baku_scene_inspect", "*")).toBe("allow")
-        expect(evaluate(agent.permissions as never, "baku_session_list", "*")).toBe("allow")
-        expect(evaluate(agent.permissions as never, "baku_wait", "*")).toBe("allow")
-        expect(evaluate(agent.permissions as never, "baku_asset_import", "*")).toBe("deny")
-        expect(evaluate(agent.permissions as never, "baku_script_run", "*")).toBe("deny")
-        expect(evaluate(agent.permissions as never, "baku_render_frame", "*")).toBe("deny")
-        expect(evaluate(agent.permissions as never, "baku_image_save", "*")).toBe("deny")
-        expect(evaluate(agent.permissions as never, "baku_task", "*")).toBe("deny")
-        expect(evaluate(agent.permissions as never, "baku_put", "*")).toBe("deny")
-        expect(evaluate(agent.permissions as never, "baku_session_shutdown", "*")).toBe("deny")
+        for (const [name, item] of Object.entries(pkg.capabilities.methods)) {
+          const action = name.startsWith("mcp:") ? `baku_${name.slice(4)}` : `baku.${name}`
+          expect(evaluate(agent.permissions as never, action, "*"), action).toBe(item.class === "read" ? "allow" : "deny")
+        }
       }
+    } finally {
+      await host.close()
+    }
+  })
+
+  test("loads without prerequisites, asks for no sign-in and reports the missing binary", async () => {
+    const host = await startHost({ useFakeBinary: false, options: { access: "read-only" }, expectTools: false })
+    try {
+      const tools = (await host.probe().tool.list()).filter((t) => t.options?.namespace === "baku")
+      expect(tools.map((t) => t.id).sort()).toEqual(["baku_report", "baku_status"])
+      const status = await host.call("status", {})
+      expect(status.ok).toBe(true)
+      if (status.ok) {
+        const output = status.output as { state: string; accounts: unknown[]; nextStep: string | null; host: { tested: unknown[] } }
+        expect(output.state).toBe("error")
+        expect(output.accounts).toEqual([])
+        expect(output.host.tested).toEqual([])
+        expect(output.nextStep).toContain("/baku-install")
+      }
+      const report = await host.call("report", {})
+      expect(report.ok).toBe(true)
+      if (report.ok) expect((report.output as { state: string }).state).toBe("not_configured")
+    } finally {
+      await host.close()
+    }
+  })
+
+  test("lets local work follow the person's rules under allow * without prompting", async () => {
+    const host = await startHost({ options: { access: "all" } })
+    try {
+      const read = await host.callMcp("schema_search", { query: "render" })
+      expect(read.ok, JSON.stringify(read)).toBe(true)
+      expect(host.dispatchCount("schema_search")).toBe(1)
+
+      const sessionID = await host.createSession()
+      const reset = await host.callMcp("session_reset", { session: "stub" }, sessionID)
+      expect(reset.ok).toBe(true)
+      const rendered = await host.callMcp("render_frame", { session: "stub", path: "frame.png" }, sessionID)
+      expect(rendered.ok, JSON.stringify(rendered)).toBe(true)
+      expect(host.dispatchCount("render_frame")).toBe(1)
+      expect(existsSync(join(host.bakuRoot, "out", "frame.png"))).toBe(true)
+      const scripted = await host.callMcp("script_run", { session: "stub", code: "ADD_OBJECT" }, sessionID)
+      expect(scripted.ok, JSON.stringify(scripted)).toBe(true)
+      const cleared = await host.callMcp("bake_clear", { session: "stub" }, sessionID)
+      expect(cleared.ok, JSON.stringify(cleared)).toBe(true)
+      const pending = await (host.client.permission as unknown as { list(input: { sessionID: string }): Promise<unknown[]> }).list({ sessionID })
+      expect(pending).toEqual([])
+
+      const rpc = await host.call("render_frame", { session: "stub", path: "rpc.png" })
+      expect(rpc.ok).toBe(false)
+      expect(host.dispatchCount("render_frame")).toBe(1)
+    } finally {
+      await host.close()
+    }
+  })
+
+  test("refuses raw writes and exports under read-only access without dispatching", async () => {
+    const host = await startHost({ options: { access: "read-only" } })
+    try {
+      const read = await host.callMcp("schema_search", { query: "render" })
+      expect(read.ok, JSON.stringify(read)).toBe(true)
+      expect(host.dispatchCount("schema_search")).toBe(1)
+
+      const exported = await host.callMcp("render_frame", { session: "main", path: "x.png" })
+      expect(exported.ok).toBe(false)
+      expect(host.dispatchCount("render_frame")).toBe(0)
+      const wrote = await host.callMcp("camera_fit", { session: "main" })
+      expect(wrote.ok).toBe(false)
+      expect(host.dispatchCount("camera_fit")).toBe(0)
+      const rpc = await host.call("render_frame", { session: "main", path: "rpc.png" })
+      expect(rpc.ok).toBe(false)
+      expect(host.dispatchCount("render_frame")).toBe(0)
+    } finally {
+      await host.close()
+    }
+  })
+
+  test("surfaces an uncertain synthetic outcome without an automatic retry", async () => {
+    const host = await startHost({ options: { access: "all" } })
+    try {
+      const reset = await host.callMcp("session_reset", { session: "uncertain-film" })
+      expect(reset.ok).toBe(true)
+      host.writeControl({ uncertainTools: ["render_frame"] })
+      const sessionID = await host.createSession()
+      const answer = await host.callMcp("render_frame", { session: "uncertain-film", path: "uncertain.png" }, sessionID)
+      const failed = !answer.ok || (answer.output as { isError?: boolean } | undefined)?.isError === true
+      expect(failed).toBe(true)
+      expect(host.dispatchCount("render_frame")).toBe(1)
+      expect(existsSync(join(host.bakuRoot, "out", "uncertain.png"))).toBe(true)
+      await Bun.sleep(50)
+      expect(host.dispatchCount("render_frame")).toBe(1)
     } finally {
       await host.close()
     }
@@ -87,26 +181,18 @@ describe("baku-plugin in OpenCode 2.6.4", () => {
     }
   })
 
-  test("matches live ba mcp stateless tools when ba 0.7.5 is installed locally", () => {
-    const localBa = "/workspaces/cache/baku/versions/0.7.5/bin/ba"
-    if (!existsSync(localBa)) return
-    const meta = {
-      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-      "io.modelcontextprotocol/clientCapabilities": {},
-      "io.modelcontextprotocol/clientInfo": { name: "parity", version: "0.1" },
+  test("matches the original pinned real Baku 0.7.5 catalogue fixture without running the binary", () => {
+    const pinned = JSON.parse(readFileSync(join(repo, "manifest", "baku.json"), "utf8")) as { version: string }
+    const catalogue = JSON.parse(readFileSync(join(repo, "test", "fixtures", "live-tools.json"), "utf8")) as {
+      version: string
+      tools: { name: string }[]
     }
-    const reqs = `${[
-      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: meta } }),
-      JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: meta } }),
-    ].join("\n")}\n`
-    const out = execFileSync(localBa, ["mcp"], { input: reqs, encoding: "utf8" })
-    const last = JSON.parse(out.trim().split("\n").at(-1)!) as { result: { tools: { name: string }[] } }
-    for (const tool of last.result.tools) {
-      if (tool.name === "status") {
-        expect(pkg.capabilities.methods.status).toBeDefined()
-        continue
-      }
-      expect(pkg.capabilities.methods[`mcp:${tool.name}`], tool.name).toBeDefined()
-    }
+    expect(catalogue.version).toBe(pinned.version)
+    expect(catalogue.tools.map((tool) => tool.name).sort()).toEqual(
+      Object.keys(pkg.capabilities.methods)
+        .filter((name) => name.startsWith("mcp:"))
+        .map((name) => name.slice(4))
+        .sort(),
+    )
   })
 })

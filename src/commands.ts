@@ -8,7 +8,7 @@ import type { BakuProvider } from "./provider/index.js"
 import { probeVersion, resolveBinary, stopAllDaemons, type BakuLiveStatus, type BinaryInfo } from "./provider/binary.js"
 import { checkLinuxMissingLibs, platformKey } from "./provider/native.js"
 import { reasonOf, shortReason } from "./redact.js"
-import { formatReport, type HostCheck } from "./report.js"
+import { formatReport } from "./report.js"
 import { agentRules } from "./report-build.js"
 import { dirname, join } from "node:path"
 
@@ -61,7 +61,6 @@ export function registerStatusCommand(ctx: CommandContext, manifest: Manifest, p
 
 interface DoctorInput {
   readonly binary?: BinaryInfo
-  readonly host: HostCheck
   readonly live: BakuLiveStatus
   readonly version: string | null
   readonly missingLibs: readonly string[]
@@ -75,10 +74,11 @@ export function renderDoctor(input: DoctorInput): string {
     lines.push("- Binary: none", "- Next step: Run /baku-install, then restart OpenCode.")
     return lines.join("\n")
   }
+  const version = input.version ?? binary.version ?? "unknown version"
   lines.push(`- Binary: ${binary.path}`)
   lines.push(
-    `  ba ${input.version ?? binary.version ?? "unknown version"} · ${binary.verified ? "verified against manifest/baku.json" : "unverified"} · ${
-      (input.version ?? binary.version) === PINNED_VERSION ? `pinned ${PINNED_VERSION}` : `not the pinned ${PINNED_VERSION}`
+    `  ba ${version} · ${binary.verified ? "verified against manifest/baku.json" : "unverified"} · ${
+      version === PINNED_VERSION ? `pinned ${PINNED_VERSION}` : `not the pinned ${PINNED_VERSION}`
     } · ${binary.platform}`,
   )
   if (input.missingLibs.length > 0) {
@@ -115,7 +115,6 @@ export function registerDoctorCommand(ctx: CommandContext, provider: BakuProvide
           : []
         const text = renderDoctor({
           ...(binary ? { binary } : {}),
-          host: provider.host,
           live,
           version: probed.version,
           missingLibs,
