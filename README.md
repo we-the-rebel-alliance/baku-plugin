@@ -46,9 +46,9 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 
 - **Wires headless Blender 5.3 into OpenCode.** Registers `baku` over stdio (`ba mcp`) with Psychoscript (`script_run`),
   spatial queries (`camera_project`, `camera_fit`, `scene_overlaps`, `ba.spatial`), GPU mesh and sculpt tools,
-  GPU physics/fluid/map baking, glTF/USD/STL import and export, and Cycles/EEVEE rendering.
+  GPU physics/fluid/map baking, glTF import and glTF/USD/Alembic/OBJ/STL/FBX export, and Cycles/EEVEE rendering.
 - **Pins and verifies the external binary.** `manifest/baku.json` pins upstream Baku `0.7.5` (`darwin-arm64`,
-  `linux-x64`, and `win32-x64`) by archive and binary SHA-256; `bin/mcp.mjs` re-verifies both `ba` and `ba-daemon` at spawn.
+  `linux-x64-gnu`, and `win32-x64`) by archive and binary SHA-256; `bin/mcp.mjs` re-verifies both `ba` and `ba-daemon` at spawn.
 - **Keeps MIT/GPL boundaries clean.** The plugin is MIT licensed and executes `ba` as a separate stdio process without
   bundling GPL binaries into git or release tarballs.
 - **Applies contract access rules.** Classifies all 41 exposed `ba mcp` tools (`read`, `write`, `export`, `delete`, `admin`) so
@@ -61,17 +61,17 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 - **For:** driving headless Blender 5.3 scenes, spatial framing checks, physics bakes, 3D exports and Cycles/EEVEE renders
   from OpenCode via Baku (`ba mcp`).
 - **Not for:** 2D charts, SVG/Vega/ECharts plots, tables or diagrams, which belong to `charts-plugin`.
-- **Publishes:** on each `v*` tag on `master`, a GitHub Release containing the packed npm tarball
+- **Publishes:** on each annotated `v<version>` tag on a green commit of `master`, a GitHub Release containing the packed npm tarball
   `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta`, `@opencode/plugin` `2.6.4`, and upstream
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.1, at commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`, `@opencode/plugin` `2.6.7`, and upstream
   `anomalyco/baku` `0.7.5` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
-- **Run by:** OpenCode `>=2.5.1 <2.7.0` (tested on `2.6.4`), installed from a GitHub Release tag.
+- **Run by:** OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.0-beta` is a beta release for OpenCode `2.6.7`).
 
 ### Connection display
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta.1/docs/reference/presentation.md).
 This plugin declares no separate account flow. Check service and local prerequisites before showing it as ready.
 
 ## Highlights
@@ -85,7 +85,7 @@ This plugin declares no separate account flow. Check service and local prerequis
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.7
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.0-beta
 opencode
 ```
 
@@ -124,9 +124,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 
 ## Release
 
-The maintainer cuts a tag with `npx plugin-kit release <version>` on a passing `master` commit. The reusable release
-workflow builds the conformance report from committed `dist/`, packs the tarball, computes `SHA256SUMS`, and creates
-the GitHub Release.
+An annotated tag `v<version>` on a green commit of `master` starts `release.yml`. It builds the conformance report from
+committed `dist/`, packs the tarball, computes `SHA256SUMS`, and creates the GitHub Release.
 
 ## Licence
 
@@ -188,8 +187,8 @@ not bundled.
 
 ### Sources
 
-| Source | Kind | Reads or output | Method | Cost |
-|---|---|---|---|---|
+| Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
+|---|---|---|---|---|---|---|---|
 
 ### Actions
 

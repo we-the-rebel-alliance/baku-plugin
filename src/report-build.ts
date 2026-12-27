@@ -95,9 +95,11 @@ export function buildReport(manifest: Manifest, facts: ReportFacts): Report {
 }
 
 const testedText = (manifest: Manifest) =>
-  manifest.plugin.host.tested.length === 1
-    ? manifest.plugin.host.tested[0]!
-    : `${manifest.plugin.host.tested.slice(0, -1).join(", ")} or ${manifest.plugin.host.tested.at(-1)}`
+  manifest.plugin.host.tested.length === 0
+    ? manifest.plugin.host.opencode
+    : manifest.plugin.host.tested.length === 1
+      ? manifest.plugin.host.tested[0]!
+      : `${manifest.plugin.host.tested.slice(0, -1).join(", ")} or ${manifest.plugin.host.tested.at(-1)}`
 
 function nextStepOf(manifest: Manifest, status: Omit<Report, "nextStep">): string {
   const fatal = status.problems.find((problem) => problem.startsWith("OPTIONS_INVALID"))
@@ -107,7 +109,7 @@ function nextStepOf(manifest: Manifest, status: Omit<Report, "nextStep">): strin
     return `Your OpenCode config defines mcp.servers.${SERVER_NAME} as ${source.command}, overriding the plugin's entry. Remove it and restart OpenCode, or set the plugin's "path" option.`
   }
   if (status.state === "host_untested") {
-    return `Use OpenCode ${testedText(manifest)}, or set "allowUntestedHost": true to run anyway.`
+    return `Use OpenCode ${testedText(manifest)}. This release is untested and still starts; "allowUntestedHost" is ignored.`
   }
   if (status.state === "not_configured") {
     return status.problems.find((problem) => problem.startsWith("BINARY_MISSING") || problem.startsWith("UNSUPPORTED_PLATFORM"))?.split(" Next step: ")[1] ?? "Run /baku-install, then restart OpenCode."

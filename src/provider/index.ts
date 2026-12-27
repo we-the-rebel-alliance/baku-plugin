@@ -4,7 +4,7 @@ import { bakuError, errorText } from "../constants.js"
 import type { Options, ParseResult } from "../options.js"
 import { packageRoot } from "../package.js"
 import { reasonOf } from "../redact.js"
-import { hostOf, type HostCheck, type Report } from "../report.js"
+import { hostOf, type Report } from "../report.js"
 import { buildReport, readReport } from "../report-build.js"
 import {
   defaultCacheRoot,
@@ -21,7 +21,7 @@ function cachedLive(bin: string | undefined, session: string, runtimeDir?: strin
   let value: { at: number; live: BakuLiveStatus } | undefined
   return async (force = false): Promise<BakuLiveStatus> => {
     if (bin === undefined) {
-      return { daemons: [], sessionRunning: false, blenderVersion: null, gpu: null, reason: "no ba binary resolved" }
+      return { daemons: [], blenderVersion: null, gpu: null, reason: "no ba binary resolved" }
     }
     if (!force && value !== undefined && Date.now() - value.at < 3_000) return value.live
     const live = await readLiveStatus(bin, session, runtimeDir)
@@ -32,7 +32,6 @@ function cachedLive(bin: string | undefined, session: string, runtimeDir?: strin
 
 export interface BakuProvider {
   readonly options: Options | undefined
-  readonly host: HostCheck
   readonly binary: BinaryInfo | undefined
   readonly cacheRoot: string
   readonly runtimeDir: string | undefined
@@ -50,11 +49,10 @@ export async function createProvider(ctx: Plugin.Context, manifest: Manifest, pa
   const runtimeDir = resolveRuntimeDir(options?.runtimeDir)
   const problems = new Map<string, string>()
   if (!parsed.ok) problems.set("options", parsed.problem)
-  const setProblem = (area: string) => (problem: string | undefined) => void (problem ? problems.set(area, problem) : problems.delete(area))
 
   let binary: BinaryInfo | undefined
   let binaryProblem: string | undefined
-  let probe: BakuProbe | null = null
+  let probe: BakuProbe | undefined
   let source: ServerSource | undefined
 
   if (options !== undefined) {
@@ -87,14 +85,14 @@ export async function createProvider(ctx: Plugin.Context, manifest: Manifest, pa
 
   const serverRegistration = await registerServer(ctx.mcp, entry, (recorded, problem) => {
     source = recorded
-    setProblem("server")(problem)
+    if (problem === undefined) problems.delete("server")
+    else problems.set("server", problem)
   })
 
   const live = cachedLive(binary?.path, options?.session ?? "main", runtimeDir)
 
   return {
     options,
-    host,
     binary,
     cacheRoot,
     runtimeDir,

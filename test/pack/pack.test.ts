@@ -43,6 +43,7 @@ describe("packed tarball", () => {
       "assets/icon.svg",
       "assets/icon-128.png",
       "assets/icon-256.png",
+      "presentation.v1.json",
     ]) {
       expect(listed, wanted).toContain(wanted)
     }
@@ -51,6 +52,10 @@ describe("packed tarball", () => {
 
     const pkg = JSON.parse(execFileSync("tar", ["-xzOf", tarball, "package/package.json"], { encoding: "utf8" }))
     expect(pkg.private).toBe(true)
+    expect(pkg.version).toBe("0.0.0-beta")
+    expect(pkg.capabilities.version).toBe(2)
+    expect(pkg.capabilities.plugin.host).toEqual({ opencode: "2.6.7", tested: [] })
+    expect(pkg.capabilities.accounts).toBeUndefined()
     expect(pkg.dependencies).toBeUndefined()
     expect(pkg.peerDependencies).toBeUndefined()
 
@@ -60,11 +65,11 @@ describe("packed tarball", () => {
 
   test("bundles are self-contained and TUI bundle stays compact", () => {
     for (const name of ["index.js", "tui.js"]) {
-      const text = execFileSync("tar", ["-xzOf", tarball, `package/dist/${name}`], { encoding: "utf8" })
+      const text = execFileSync("tar", ["-xzOf", tarball, `package/dist/${name}`], { encoding: "utf8", maxBuffer: 4 * 1024 * 1024 })
       expect(text, name).not.toMatch(/from\s+["']\.\.?\//)
       expect(text, name).not.toMatch(/import\(\s*["']\.\.?\//)
     }
-    const tui = execFileSync("tar", ["-xzOf", tarball, "package/dist/tui.js"], { encoding: "utf8" })
+    const tui = execFileSync("tar", ["-xzOf", tarball, "package/dist/tui.js"], { encoding: "utf8", maxBuffer: 4 * 1024 * 1024 })
     expect(Buffer.byteLength(tui)).toBeLessThan(30 * 1024)
     expect(tui).not.toContain("zod")
   })

@@ -41,7 +41,6 @@ interface BakuGpuInfo {
 
 export interface BakuLiveStatus {
   readonly daemons: readonly { readonly sessionId: string; readonly pid?: number; readonly idleSeconds?: number }[]
-  readonly sessionRunning: boolean
   readonly blenderVersion: string | null
   readonly gpu: BakuGpuInfo | null
   readonly reason?: string
@@ -87,7 +86,6 @@ function existingUserBaku(
   const candidates = [
     env.BAKU_PREFIX ? join(env.BAKU_PREFIX, "current", "bin", exe) : undefined,
     join(home, ".local", "bin", exe),
-    platform === "win32" ? undefined : "/workspaces/cache/baku/current/bin/ba",
   ].filter((entry): entry is string => entry !== undefined)
   for (const candidate of candidates) {
     if (!existsSync(candidate)) continue
@@ -276,7 +274,6 @@ export async function readLiveStatus(
   let daemons: { sessionId: string; pid?: number; idleSeconds?: number }[] = []
   let listBlenderVersion: string | null = null
   let listGpu: BakuGpuInfo | null = null
-  let hasRunning = false
   if (listRes.ok && listRes.stdout) {
     try {
       const parsed = JSON.parse(listRes.stdout) as { sessions?: unknown[] }
@@ -287,7 +284,6 @@ export async function readLiveStatus(
           ...(typeof entry.pid === "number" ? { pid: entry.pid } : {}),
           ...(typeof entry.idle_seconds === "number" ? { idleSeconds: entry.idle_seconds } : {}),
         }))
-        hasRunning = entries.some((entry) => entry.running === true || entry.running === undefined)
         const first = entries.find((entry) => entry.running === true) ?? entries[0]
         if (first) {
           if (typeof first.blender_version === "string") listBlenderVersion = first.blender_version
@@ -303,10 +299,10 @@ export async function readLiveStatus(
         }
       }
     } catch {
-      return { daemons: [], sessionRunning: false, blenderVersion: null, gpu: null, reason: "could not parse ba daemon list" }
+      return { daemons: [], blenderVersion: null, gpu: null, reason: "could not parse ba daemon list" }
     }
   } else if (!listRes.ok) {
-    return { daemons: [], sessionRunning: false, blenderVersion: null, gpu: null, reason: listRes.stderr || "ba daemon list failed" }
+    return { daemons: [], blenderVersion: null, gpu: null, reason: listRes.stderr || "ba daemon list failed" }
   }
 
   const pingRes = await runCli(bin, ["--session", session, "--no-start", "session.ping"], env, timeoutMs)
@@ -318,7 +314,6 @@ export async function readLiveStatus(
       }
       return {
         daemons,
-        sessionRunning: true,
         blenderVersion: typeof ping.blender_version === "string" ? ping.blender_version : listBlenderVersion,
         gpu: ping.gpu
           ? {
@@ -330,10 +325,10 @@ export async function readLiveStatus(
           : listGpu,
       }
     } catch {
-      return { daemons, sessionRunning: hasRunning, blenderVersion: listBlenderVersion, gpu: listGpu, reason: "could not parse session.ping" }
+      return { daemons, blenderVersion: listBlenderVersion, gpu: listGpu, reason: "could not parse session.ping" }
     }
   }
-  return { daemons, sessionRunning: hasRunning, blenderVersion: listBlenderVersion, gpu: listGpu }
+  return { daemons, blenderVersion: listBlenderVersion, gpu: listGpu }
 }
 
 export async function stopAllDaemons(bin: string, runtimeDir?: string, timeoutMs = 10_000): Promise<{ ok: boolean; output: string }> {

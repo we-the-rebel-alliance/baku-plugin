@@ -32,14 +32,7 @@ export interface TargetPin {
 }
 
 interface BakuPin {
-  readonly schema: 1
-  readonly app: "baku"
   readonly version: string
-  readonly channel: string
-  readonly manifest: string
-  readonly upstream: string
-  readonly licence: string
-  readonly pinnedAt: string
   readonly targets: Readonly<Partial<Record<PlatformKey, TargetPin>>>
 }
 
@@ -127,17 +120,7 @@ export function parseBakuPin(raw: unknown): BakuPin {
       },
     }
   }
-  return {
-    schema: 1,
-    app: "baku",
-    version: raw.version,
-    channel: typeof raw.channel === "string" ? raw.channel : "stable",
-    manifest: typeof raw.manifest === "string" ? raw.manifest : "",
-    upstream: typeof raw.upstream === "string" ? raw.upstream : "https://github.com/anomalyco/baku",
-    licence: typeof raw.licence === "string" ? raw.licence : "GPL-3.0-or-later",
-    pinnedAt: typeof raw.pinnedAt === "string" ? raw.pinnedAt : "",
-    targets,
-  }
+  return { version: raw.version, targets }
 }
 
 export function readBakuPin(packageRoot: string): BakuPin | undefined {
@@ -178,7 +161,8 @@ async function fetchToFile(
   await mkdir(dirname(dest), { recursive: true })
   const controller = new AbortController()
   const onAbort = () => controller.abort()
-  signal?.addEventListener("abort", onAbort, { once: true })
+  if (signal?.aborted) controller.abort()
+  else signal?.addEventListener("abort", onAbort, { once: true })
   let timer: ReturnType<typeof setTimeout> | undefined
   const bump = () => {
     if (timer) clearTimeout(timer)
@@ -258,6 +242,9 @@ export async function installBaku(options: {
       throw bakuError("SYSTEM_LIBS_MISSING", "zstd is required to unpack Baku on Linux x64.", "Install zstd (apt install zstd), then run /baku-install.")
     }
   }
+  if (options.signal?.aborted) {
+    throw bakuError("INSTALL_FAILED", "downloading Baku was cancelled before it started.", "Run /baku-install again when ready.")
+  }
   const fetchImpl = options.fetchImpl ?? globalThis.fetch
   const stage = join(options.cacheRoot, "native", options.pin.version, options.key, `.stage-${randomUUID()}`)
   const archivePath = join(stage, target.archive)
@@ -266,7 +253,7 @@ export async function installBaku(options: {
     try {
       await fetchToFile(target.url, archivePath, target.archiveBytes, target.archiveSha256, fetchImpl, options.signal)
     } catch (firstError) {
-      if (target.fallbackUrl === undefined) throw firstError
+      if (target.fallbackUrl === undefined || options.signal?.aborted) throw firstError
       await fetchToFile(target.fallbackUrl, archivePath, target.archiveBytes, target.archiveSha256, fetchImpl, options.signal)
     }
     const unpacked = join(stage, target.rootDir)

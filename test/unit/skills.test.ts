@@ -6,6 +6,10 @@ describe("skills", () => {
     const skills = readSkills()
     expect(skills.map((s) => s.id)).toEqual(["baku"])
     expect(skills[0]!.description.length).toBeLessThanOrEqual(300)
+    expect(skills[0]!.description.trim()).not.toContain("\n")
+    expect(skills[0]!.content).toContain("no sign-in")
+    expect(skills[0]!.content).toContain("baku_job_cancel")
+    expect(skills[0]!.content).toContain("workspace")
     const added: string[] = []
     await registerSkills(
       {

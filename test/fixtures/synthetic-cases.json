@@ -1,0 +1,513 @@
+{
+  "$comment": "Deterministic tool matrix and negative cases for the synthetic Baku MCP double; independent of real Blender or Baku binary.",
+  "tools": {
+    "ba_describe": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "command": "render.frame"
+      }
+    },
+    "session_list": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {}
+    },
+    "session_ping": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "session": "main"
+      }
+    },
+    "session_info": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "session": "main"
+      }
+    },
+    "session_open": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "session": "main",
+        "path": "assets/scene.blend"
+      }
+    },
+    "session_reset": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "session": "other"
+      }
+    },
+    "session_save": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "session": "main",
+        "path": "saves/main.blend"
+      }
+    },
+    "session_shutdown": {
+      "expectedClass": "delete",
+      "expectedEffect": "delete",
+      "positive": {
+        "session": "other"
+      }
+    },
+    "scene_inspect": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "session": "main"
+      }
+    },
+    "scene_object_inspect": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "session": "main",
+        "name": "Cube"
+      }
+    },
+    "scene_overlaps": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "session": "main",
+        "objects": [
+          "Cube"
+        ]
+      }
+    },
+    "scene_validate": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "session": "main"
+      }
+    },
+    "camera_project": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "session": "main",
+        "objects": [
+          "Cube"
+        ]
+      }
+    },
+    "camera_fit": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "session": "main",
+        "points": [],
+        "apply": true
+      }
+    },
+    "mesh_bmesh_ops": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "session": "main",
+        "ops": "subdivide"
+      }
+    },
+    "snapshot_save": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "session": "main",
+        "name": "base"
+      }
+    },
+    "snapshot_restore": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "session": "main",
+        "name": "base"
+      }
+    },
+    "snapshot_diff": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "session": "main"
+      }
+    },
+    "script_run": {
+      "expectedClass": "admin",
+      "expectedEffect": "admin",
+      "positive": {
+        "session": "main",
+        "code": "ADD_OBJECT"
+      }
+    },
+    "render_frame": {
+      "expectedClass": "export",
+      "expectedEffect": "local-export",
+      "positive": {
+        "session": "main",
+        "path": "frame.png"
+      }
+    },
+    "render_contact_sheet": {
+      "expectedClass": "export",
+      "expectedEffect": "local-export",
+      "positive": {
+        "session": "main",
+        "path": "sheet.png",
+        "views": [
+          {
+            "label": "hero"
+          }
+        ]
+      }
+    },
+    "render_sequence": {
+      "expectedClass": "export",
+      "expectedEffect": "local-export",
+      "positive": {
+        "session": "main",
+        "path": "sequence.mp4"
+      }
+    },
+    "bake_physics": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "session": "main",
+        "type": "CLOTH"
+      }
+    },
+    "bake_clear": {
+      "expectedClass": "delete",
+      "expectedEffect": "delete",
+      "positive": {
+        "session": "main"
+      }
+    },
+    "asset_library": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {}
+    },
+    "asset_load": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "session": "main",
+        "path": "model.blend"
+      }
+    },
+    "asset_catalog": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "path": "."
+      }
+    },
+    "asset_export": {
+      "expectedClass": "export",
+      "expectedEffect": "local-export",
+      "positive": {
+        "session": "main",
+        "path": "model.glb"
+      }
+    },
+    "asset_import": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "session": "main",
+        "path": "asset.glb"
+      }
+    },
+    "image_save": {
+      "expectedClass": "export",
+      "expectedEffect": "local-export",
+      "positive": {
+        "session": "main",
+        "path": "image.png"
+      }
+    },
+    "schema_search": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "query": "render"
+      }
+    },
+    "schema_describe": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "name": "Image"
+      }
+    },
+    "config_get": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {}
+    },
+    "config_set": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "values": {
+          "samples": 8
+        }
+      }
+    },
+    "job_list": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {}
+    },
+    "job_status": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "job_id": "job1"
+      }
+    },
+    "job_wait": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {
+        "job_id": "job1"
+      }
+    },
+    "job_cancel": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "job_id": "job1"
+      }
+    },
+    "task": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "id": "task-a",
+        "title": "Review",
+        "status": "open"
+      }
+    },
+    "put": {
+      "expectedClass": "write",
+      "expectedEffect": "modify",
+      "positive": {
+        "key": "note",
+        "value": {
+          "a": 1
+        }
+      }
+    },
+    "wait": {
+      "expectedClass": "read",
+      "expectedEffect": "read",
+      "positive": {}
+    }
+  },
+  "negative": [
+    {
+      "caseId": "unknown-tool",
+      "tool": "missing_tool",
+      "args": {},
+      "code": "UNKNOWN_TOOL",
+      "rpcError": true
+    },
+    {
+      "caseId": "unknown-session",
+      "tool": "scene_inspect",
+      "args": {
+        "session": "missing"
+      },
+      "code": "SESSION_NOT_FOUND"
+    },
+    {
+      "caseId": "missing-object",
+      "tool": "scene_object_inspect",
+      "args": {
+        "session": "main",
+        "name": "Nope"
+      },
+      "code": "OBJECT_NOT_FOUND"
+    },
+    {
+      "caseId": "missing-job",
+      "tool": "job_cancel",
+      "args": {
+        "job_id": "missing"
+      },
+      "code": "JOB_NOT_FOUND"
+    },
+    {
+      "caseId": "render-failure",
+      "tool": "render_frame",
+      "args": {
+        "session": "main",
+        "path": "fail.png"
+      },
+      "code": "RENDER_FAILED"
+    },
+    {
+      "caseId": "script-rollback",
+      "tool": "script_run",
+      "args": {
+        "session": "main",
+        "code": "FAIL"
+      },
+      "code": "SCRIPT_FAILED"
+    },
+    {
+      "caseId": "asset-import-escape",
+      "tool": "asset_import",
+      "args": {
+        "session": "main",
+        "path": "../../outside/keep.txt"
+      },
+      "code": "PATH_REFUSED"
+    },
+    {
+      "caseId": "asset-load-escape",
+      "tool": "asset_load",
+      "args": {
+        "session": "main",
+        "path": "../../outside/keep.txt"
+      },
+      "code": "PATH_REFUSED"
+    },
+    {
+      "caseId": "asset-library-escape",
+      "tool": "asset_library",
+      "args": {
+        "path": "../../outside"
+      },
+      "code": "PATH_REFUSED"
+    },
+    {
+      "caseId": "asset-catalog-escape",
+      "tool": "asset_catalog",
+      "args": {
+        "path": "../../outside"
+      },
+      "code": "PATH_REFUSED"
+    },
+    {
+      "caseId": "asset-export-escape",
+      "tool": "asset_export",
+      "args": {
+        "session": "main",
+        "path": "../../outside/export.glb"
+      },
+      "code": "PATH_REFUSED"
+    },
+    {
+      "caseId": "image-save-escape",
+      "tool": "image_save",
+      "args": {
+        "session": "main",
+        "path": "../../outside/image.png"
+      },
+      "code": "PATH_REFUSED"
+    },
+    {
+      "caseId": "render-frame-escape",
+      "tool": "render_frame",
+      "args": {
+        "session": "main",
+        "path": "../../outside/frame.png"
+      },
+      "code": "PATH_REFUSED"
+    },
+    {
+      "caseId": "render-sheet-escape",
+      "tool": "render_contact_sheet",
+      "args": {
+        "session": "main",
+        "path": "../../outside/sheet.png"
+      },
+      "code": "PATH_REFUSED"
+    },
+    {
+      "caseId": "render-sequence-escape",
+      "tool": "render_sequence",
+      "args": {
+        "session": "main",
+        "path": "../../outside/sequence.mp4"
+      },
+      "code": "PATH_REFUSED"
+    },
+    {
+      "caseId": "session-save-escape",
+      "tool": "session_save",
+      "args": {
+        "session": "main",
+        "path": "../outside/escape.blend"
+      },
+      "code": "PATH_REFUSED"
+    },
+    {
+      "caseId": "script-path-escape",
+      "tool": "script_run",
+      "args": {
+        "session": "main",
+        "path": "../../outside/keep.txt"
+      },
+      "code": "PATH_REFUSED"
+    },
+    {
+      "caseId": "session-save-overwrite",
+      "tool": "session_save",
+      "args": {
+        "session": "main",
+        "path": "saves/existing.blend"
+      },
+      "code": "PATH_EXISTS"
+    },
+    {
+      "caseId": "session-open-run-scripts-no-path",
+      "tool": "session_open",
+      "args": {
+        "session": "bad",
+        "run_scripts": true
+      },
+      "code": "INPUT_INVALID"
+    },
+    {
+      "caseId": "session-open-run-scripts-type",
+      "tool": "session_open",
+      "args": {
+        "session": "bad",
+        "path": "assets/scene.blend",
+        "run_scripts": "yes"
+      },
+      "code": "INPUT_INVALID"
+    },
+    {
+      "caseId": "request-key-blank",
+      "tool": "session_reset",
+      "args": {
+        "session": "bad",
+        "request_key": " "
+      },
+      "code": "INPUT_INVALID"
+    },
+    {
+      "caseId": "uncertain-render",
+      "tool": "render_frame",
+      "args": {
+        "session": "main",
+        "path": "uncertain.png"
+      },
+      "code": "UNCERTAIN",
+      "rpcError": true
+    }
+  ]
+}

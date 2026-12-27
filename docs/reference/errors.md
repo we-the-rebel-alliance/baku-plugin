@@ -4,7 +4,7 @@ Every error follows `CODE: What happened. Next step: What to do.`
 
 ## Contract codes
 
-- `HOST_UNTESTED`: OpenCode is outside the tested range.
+- `HOST_UNTESTED`: OpenCode is outside the plugin's tested releases; the plugin still starts and reports untested status. `allowUntestedHost` is ignored.
 - `OPTIONS_INVALID`: plugin options fail schema validation.
 - `PERMISSION_DENIED`: the agent's access rules forbid or declined the call.
 - `UNAVAILABLE`: the provider or host could not answer.

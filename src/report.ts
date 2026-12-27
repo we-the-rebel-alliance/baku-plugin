@@ -18,7 +18,7 @@ export interface HostCheck {
 }
 
 export function hostOf(manifest: Manifest, version: string): HostCheck {
-  return { version: version === "" ? null : version, range: manifest.plugin.host.opencode, tested: manifest.plugin.host.tested.includes(version) }
+  return { version: version === "" ? null : version, range: manifest.plugin.host.opencode, tested: manifest.plugin.host.tested.some((entry) => entry === version) }
 }
 
 export interface BinaryFacts {
@@ -37,7 +37,7 @@ export interface ReportFacts {
   readonly level: AccessLevel
   readonly binary: BinaryFacts
   readonly binaryProblem?: string
-  readonly probe?: { readonly version: string | null; readonly tested: boolean } | null
+  readonly probe?: { readonly version: string | null; readonly tested: boolean }
   readonly live?: BakuLiveStatus
   readonly tools?: readonly string[]
   readonly unguardedAgents: readonly string[]

@@ -1,3 +1,3 @@
 # Release
 
-Maintainers cut a release tag on a green `master` commit with `npx plugin-kit release <version>`. `.github/workflows/release.yml` calls `reusable-plugin-release.yml`, producing the npm tarball, `conformance.json`, and `SHA256SUMS` as GitHub Release assets.
+An annotated tag `v<version>` on a green commit of `master` starts `.github/workflows/release.yml`, which calls `reusable-plugin-release.yml` to produce the npm tarball, `conformance.json`, and `SHA256SUMS` as GitHub Release assets. `v0.0.0-beta` is a beta release for OpenCode 2.6.7.

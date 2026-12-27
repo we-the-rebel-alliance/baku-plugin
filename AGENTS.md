@@ -17,7 +17,7 @@ TUI status dialogue.
 | Thing | Value |
 |---|---|
 | Plugin id, tool namespace, RPC id | `baku` |
-| Capability ids | `baku.*` (tools-only, no sources) |
+| Capability ids | `baku.<method>` (tools-only, no sources) |
 | Accounts | none (`accounts` absent; local binary only) |
 | Permission actions | `baku.<method>` for plugin methods; `baku_<tool>` for MCP tools |
 
@@ -26,10 +26,10 @@ TUI status dialogue.
 | Command | Does |
 |---|---|
 | `npm ci --ignore-scripts` | installs dev tooling only; there are no runtime dependencies |
-| `npm run check` | lint, typecheck, bundle, Vitest unit suite, Bun pack/host suites, `plugin-kit check`, `docs --check`, brand guard |
+| `npm run check` | lint, typecheck, bundle, Vitest unit suite, Bun pack/host suites, `npm run conformance`, `docs --check`, brand guard |
 | `npm run bundle` | rebuilds committed `dist/index.js` and `dist/tui.js` from `src/` |
 | `npm run bin:pin` | refreshes `manifest/baku.json` from Anomaly's stable channel |
-| `npx plugin-kit check` | conformance gate: T0, T1, docs, forbidden patterns, no bundled kit |
+| `npm run conformance` | contract gate with the trusted synthetic provider fixture: T0, T1, docs, forbidden patterns, no bundled kit |
 | `npx plugin-kit docs` | regenerates the generated doc sections from `package.json` |
 | `npx plugin-kit release <version>` | cuts a release; CI publishes it |
 
@@ -49,7 +49,7 @@ src/
   provider/                pinned binary resolution, SHA-256 install/verify, MCP registration
 skills/baku/SKILL.md       agent workflow guide for Psychoscript, spatial checks and renders
 docs/                      MkDocs Material site + generated reference sections
-test/                      unit (Vitest), host (Bun + OpenCode 2.6.4), pack (Bun)
+test/                      unit (Vitest), host (Bun + OpenCode 2.6.7), pack (Bun)
 ```
 
 ## Rules
@@ -67,11 +67,15 @@ test/                      unit (Vitest), host (Bun + OpenCode 2.6.4), pack (Bun
    `manifest/baku.json` and downloaded/verified externally.
 7. **Greenfield:** no compatibility shims, legacy paths, dead exports or app-specific code.
 8. **One binary endpoint:** `ba` resolution and upstream URLs live only in `src/provider/` and `manifest/baku.json`.
-9. **Public OpenCode API only** (`@opencode/plugin` 2.6.4); the kit's forbidden list is final.
+9. **Public OpenCode API only** (`@opencode/plugin` 2.6.7); the kit's forbidden list is final.
 
 ## Contract wiring
 
-- **Gate the host first.** Call `assertHost(ctx, manifest)` at the top of `setup`.
+- **Gate the host first.** Call `assertHost(ctx, manifest)` at the top of `setup`. The beta targets OpenCode 2.6.7 and starts on other releases with untested status;
+  only a missing required host API is refused, naming it, and `allowUntestedHost` is ignored.
+- **Local-machine write rules.** With `plugin.localMachine: true`, ordinary local methods follow the person's own rules
+  under `access: "all"`, ask under `ask-changes`, and are refused under `read-only`. Exports and uncertain outcomes must
+  never be retried automatically. Raw MCP writes go through the host permission gate and have no durable replay journal.
 - **Answer status with `statusAnswer`.** Pass `NO_ACCOUNTS`, `manifest`, versions, problems and `await call.unguardedAgents()`.
 - **Reuse `STATUS_SCHEMA`.** Never copy contract schemas into the plugin.
 

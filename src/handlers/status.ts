@@ -14,7 +14,7 @@ interface StatusParts {
 
 export function statusHandler(parts: StatusParts): MethodHandler {
   return {
-    description: "Read Baku's state, its host range and its empty account list (baku is local).",
+    description: "Read Baku's readiness, supported OpenCode version, problems and empty account list. No inputs. Use for health checks; use report for binary, daemon and GPU diagnostics.",
     input: EMPTY,
     output: STATUS_SCHEMA,
     async run(_input, call) {
