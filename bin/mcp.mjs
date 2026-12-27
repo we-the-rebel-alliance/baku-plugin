@@ -79,9 +79,12 @@ if (pinnedBa !== undefined && pinnedDaemon !== undefined) {
   verifyFile(join(dirname(binary), daemonName), pinnedDaemon, "ba-daemon")
 }
 
+const childEnv = { ...process.env }
+delete childEnv.BUN_BE_BUN
+
 const child = spawn(binary, args.length ? args : ["mcp"], {
   stdio: "inherit",
-  env: { ...process.env },
+  env: childEnv,
 })
 for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) {
   process.on(signal, () => {
