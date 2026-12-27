@@ -15,7 +15,7 @@ import {
   type BakuProbe,
   type BinaryInfo,
 } from "./binary.js"
-import { registerServer, resolveRuntimeDir, serverCommand, serverEnvironment, type ServerSource } from "./server.js"
+import { registerServer, resolveRuntimeDir, resolveServerEntry, serverEnvironment, type ServerSource } from "./server.js"
 
 function cachedLive(bin: string | undefined, session: string, runtimeDir?: string) {
   let value: { at: number; live: BakuLiveStatus } | undefined
@@ -78,15 +78,27 @@ export async function createProvider(ctx: Plugin.Context, manifest: Manifest, pa
     }
   }
 
-  const entry =
-    options !== undefined && binary !== undefined
-      ? { command: serverCommand(binary, options), environment: serverEnvironment({ runtimeDir }) }
-      : undefined
+  let entry: { readonly command: readonly string[]; readonly environment: Record<string, string> } | undefined
+  if (options !== undefined && binary !== undefined) {
+    entry = resolveServerEntry(binary, { session: options.session, noOutputSchema: options.noOutputSchema, runtimeDir })
+  }
+  const runtimeMissing = options !== undefined && binary !== undefined && entry === undefined
 
   const serverRegistration = await registerServer(ctx.mcp, entry, (recorded, problem) => {
     source = recorded
     if (problem === undefined) problems.delete("server")
     else problems.set("server", problem)
+    // A person's own entry starts without this runtime.
+    if (runtimeMissing && recorded === undefined) {
+      problems.set(
+        "runtime",
+        errorText(
+          "SERVER_NOT_REGISTERED",
+          "Node is missing and OpenCode's runtime is unavailable, so the baku MCP server cannot start.",
+          "Install Node.js 20 or newer, or restart OpenCode.",
+        ),
+      )
+    } else problems.delete("runtime")
   })
 
   const live = cachedLive(binary?.path, options?.session ?? "main", runtimeDir)

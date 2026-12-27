@@ -22,7 +22,7 @@ describe("handlers and report", () => {
     const report = sampleReport()
     const handlers = createHandlers({
       manifest,
-      version: "0.0.0-beta",
+      version: "0.0.0-beta.1",
       hostVersion: "2.6.7",
       report: async () => report,
     })
@@ -108,5 +108,72 @@ describe("handlers and report", () => {
     expect(read.unknownCount).toBe(1)
     expect(read.unknownTools).toEqual(["rogue_tool"])
     expect(read.nextStep).toContain("does not classify")
+  })
+
+  test("status reports failed and pending MCP servers honestly", async () => {
+    const failed = await readReport(
+      manifest,
+      {
+        mcp: { list: async () => ({ data: [{ name: "baku", status: { status: "failed", error: "env: node: No such file or directory" } }] }) as never },
+        tool: { list: async () => [] as never },
+      },
+      {
+        host: { version: "2.6.7", range: "2.6.7", tested: true },
+        level: "all",
+        binary: { path: "/bin/ba", version: "0.7.5", source: "package", verified: true, tested: true, supported: true },
+        unguardedAgents: [],
+        live: async () => ({ daemons: [], blenderVersion: null, gpu: null }),
+      },
+    )
+    expect(failed.state).toBe("failed")
+    expect(failed.problems.some((p) => p.includes("env: node: No such file or directory"))).toBe(true)
+
+    const pending = await readReport(
+      manifest,
+      {
+        mcp: { list: async () => ({ data: [{ name: "baku", status: { status: "pending" } }] }) as never },
+        tool: { list: async () => [] as never },
+      },
+      {
+        host: { version: "2.6.7", range: "2.6.7", tested: true },
+        level: "all",
+        binary: { path: "/bin/ba", version: "0.7.5", source: "package", verified: true, tested: true, supported: true },
+        unguardedAgents: [],
+        live: async () => ({ daemons: [], blenderVersion: null, gpu: null }),
+      },
+    )
+    expect(pending.state).toBe("connecting")
+    expect(pending.problems).toContain("the server is still connecting")
+    expect(pending.nextStep).toBe("Ask again in a few seconds.")
+
+    const handlers = createHandlers({ manifest, version: "0.0.0-beta.1", hostVersion: "2.6.7", report: async () => failed })
+    const statusRes = (await handlers.status!.run({}, { unguardedAgents: async () => ({ ok: true as const, agents: [] }) } as never)) as Record<string, unknown>
+    expect(statusRes.state).toBe("error")
+    expect(JSON.stringify(statusRes)).toContain("env: node: No such file or directory")
+
+    const pendingHandlers = createHandlers({ manifest, version: "0.0.0-beta.1", hostVersion: "2.6.7", report: async () => pending })
+    const pendingRes = (await pendingHandlers.status!.run({}, { unguardedAgents: async () => ({ ok: true as const, agents: [] }) } as never)) as Record<string, unknown>
+    expect(pendingRes.state).toBe("error")
+    expect(pendingRes.nextStep).toBe("Ask again in a few seconds.")
+  })
+
+  test("status names the reason and the next step when the server is missing or failed", async () => {
+    const facts = {
+      host: { version: "2.6.7", range: "2.6.7", tested: true },
+      level: "all" as const,
+      binary: { path: "/bin/ba", version: "0.7.5", source: "package" as const, verified: true, tested: true, supported: true },
+      unguardedAgents: [],
+    }
+    const nextStep = async (more: Partial<Parameters<typeof buildReport>[1]>) => {
+      const report = buildReport(manifest, { ...facts, ...more })
+      const handlers = createHandlers({ manifest, version: "0.0.0-beta.1", hostVersion: "2.6.7", report: async () => report })
+      return ((await handlers.status!.run({}, { unguardedAgents: async () => ({ ok: true as const, agents: [] }) } as never)) as { nextStep: string }).nextStep
+    }
+    const missing = await nextStep({
+      problems: ["SERVER_NOT_REGISTERED: Node is missing and OpenCode's runtime is unavailable, so the baku MCP server cannot start. Next step: Install Node.js 20 or newer, or restart OpenCode."],
+    })
+    expect(missing).toMatch(/^Node is missing .* Install Node\.js 20 or newer, or restart OpenCode\.$/)
+    const failed = await nextStep({ server: { status: "failed", error: "Connection closed: the program said something long. ".repeat(6) } })
+    expect(failed).toMatch(/^the baku MCP server failed \(Connection closed.*…\)\. Run \/baku-doctor\.$/)
   })
 })

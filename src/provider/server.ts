@@ -7,6 +7,7 @@ import type { Options } from "../options.js"
 import { packageRoot } from "../package.js"
 import { reasonOf } from "../redact.js"
 import type { BinaryInfo } from "./binary.js"
+import { resolveScriptRuntime, type RuntimeDeps } from "./runtime.js"
 
 const MAX_SOCKET_BYTES = 96
 
@@ -42,6 +43,20 @@ export function serverCommand(info: BinaryInfo, options: Pick<Options, "session"
 
 export function serverEnvironment(options: Pick<Options, "runtimeDir">): Record<string, string> {
   return options.runtimeDir !== undefined ? { BAKU_RUNTIME_DIR: options.runtimeDir } : {}
+}
+
+export function resolveServerEntry(
+  info: BinaryInfo,
+  options: Pick<Options, "session" | "noOutputSchema" | "runtimeDir">,
+  deps?: RuntimeDeps,
+): { readonly command: readonly string[]; readonly environment: Record<string, string> } | undefined {
+  const [, ...args] = serverCommand(info, options)
+  const runtime = resolveScriptRuntime(wrapperPath(), args, deps)
+  if (runtime === undefined) return undefined
+  return {
+    command: runtime.command,
+    environment: { ...serverEnvironment(options), ...runtime.environment },
+  }
 }
 
 const commandText = (command: readonly string[]) => command.join(" ")
