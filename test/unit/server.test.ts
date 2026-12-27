@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest"
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { devNull, tmpdir } from "node:os"
 import { join } from "node:path"
 import { resolveScriptRuntime } from "../../src/provider/runtime.js"
 import { registerServer, resolveRuntimeDir, resolveServerEntry, serverCommand, serverEnvironment, type ServerSource } from "../../src/provider/server.js"
+import bakuPlugin from "../../src/index.js"
 
 describe("MCP server registration", () => {
   test("builds verifying wrapper command and environment", () => {
@@ -165,4 +166,93 @@ describe("MCP server registration", () => {
       rmSync(dir, { recursive: true, force: true })
     }
   }, 10_000)
+
+  test("plugin setup passes the configured session option to the registered MCP start command and report handler", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "baku-session-"))
+    const fakeBa = join(dir, "ba")
+    const argvLog = join(dir, "argv.log")
+    const sessionName = "example-shot-42"
+    const blenderVersion = "4.2.0"
+    writeFileSync(
+      fakeBa,
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' "$*" >> "${argvLog}"`,
+        'if [ "$1" = "--version" ]; then echo "ba 0.7.5"; exit 0; fi',
+        'if [ "$1" = "daemon" ] && [ "$2" = "list" ]; then echo \'{"sessions":[]}\'; exit 0; fi',
+        `if [ "$1" = "--session" ] && [ "$2" = "${sessionName}" ] && [ "$3" = "--no-start" ] && [ "$4" = "session.ping" ]; then`,
+        `  echo '{"blender_version":"${blenderVersion}","gpu":null}'`,
+        "  exit 0",
+        "fi",
+        'echo "unexpected args: $*" >&2',
+        "exit 1",
+        "",
+      ].join("\n"),
+    )
+    chmodSync(fakeBa, 0o755)
+    try {
+      const registeredServers = new Map<string, { type: string; command?: string[]; environment?: Record<string, string> }>()
+      const disposable = () => Promise.resolve({ dispose: async () => undefined })
+      let capturedHandlers: Record<string, { run: (input: unknown, call: unknown) => Promise<unknown> }> | undefined
+      const ctx = {
+        app: { version: "2.6.7" },
+        options: { session: sessionName, path: fakeBa, verifyBinary: false },
+        mcp: {
+          transform: (cb: (e: unknown) => void) => {
+            cb({
+              get: (k: string) => registeredServers.get(k),
+              set: (k: string, v: { type: string; command?: string[]; environment?: Record<string, string> }) => {
+                registeredServers.set(k, v)
+              },
+              update: (k: string, fn: (c: Record<string, unknown>) => void) => {
+                const cur = registeredServers.get(k) as Record<string, unknown> | undefined
+                if (cur) fn(cur)
+              },
+            })
+            return disposable()
+          },
+          list: async () => ({ data: [{ name: "baku", status: { status: "connected" } }] }),
+        },
+        tool: {
+          list: async () => [],
+          register: disposable,
+          transform: disposable,
+        },
+        skill: { transform: disposable },
+        command: { transform: disposable },
+        agent: { list: async () => ({ data: [] }), transform: disposable, get: async () => undefined },
+        session: { synthetic: async () => undefined, get: async () => undefined },
+        rpc: { register: disposable },
+        permission: { transform: disposable, assert: async () => undefined, hook: disposable },
+      }
+      const fakeRegister = async (_ctx: unknown, _manifest: unknown, handlers: typeof capturedHandlers) => {
+        capturedHandlers = handlers
+        return { dispose: async () => undefined }
+      }
+      const dispose = await (bakuPlugin.setup as (ctx: unknown, reg: unknown) => Promise<() => Promise<void>>)(ctx, fakeRegister)
+      try {
+        const entry = registeredServers.get("baku")
+        expect(entry?.type).toBe("local")
+        const command = entry?.command ?? []
+        const sessionFlag = command.indexOf("--session")
+        expect(sessionFlag).toBeGreaterThan(-1)
+        expect(command[sessionFlag + 1]).toBe(sessionName)
+        expect(command.slice(sessionFlag - 1, sessionFlag + 2)).toEqual(["mcp", "--session", sessionName])
+
+        const report = (await capturedHandlers?.report?.run(
+          {},
+          { unguardedAgents: async () => ({ ok: true as const, agents: [] }) },
+        )) as { state?: string; binary?: { path?: string }; blenderVersion?: string | null }
+        expect(report.state).toBe("connected")
+        expect(report.binary?.path).toBe(fakeBa)
+        expect(report.blenderVersion).toBe(blenderVersion)
+        const recordedArgv = readFileSync(argvLog, "utf8").trim().split("\n")
+        expect(recordedArgv).toEqual(["--version", "daemon list", `--session ${sessionName} --no-start session.ping`])
+      } finally {
+        await dispose()
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

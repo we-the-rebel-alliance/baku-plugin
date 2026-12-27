@@ -22,7 +22,7 @@ describe("handlers and report", () => {
     const report = sampleReport()
     const handlers = createHandlers({
       manifest,
-      version: "0.0.0-beta.1",
+      version: "0.0.0-beta.2",
       hostVersion: "2.6.7",
       report: async () => report,
     })
@@ -146,12 +146,12 @@ describe("handlers and report", () => {
     expect(pending.problems).toContain("the server is still connecting")
     expect(pending.nextStep).toBe("Ask again in a few seconds.")
 
-    const handlers = createHandlers({ manifest, version: "0.0.0-beta.1", hostVersion: "2.6.7", report: async () => failed })
+    const handlers = createHandlers({ manifest, version: "0.0.0-beta.2", hostVersion: "2.6.7", report: async () => failed })
     const statusRes = (await handlers.status!.run({}, { unguardedAgents: async () => ({ ok: true as const, agents: [] }) } as never)) as Record<string, unknown>
     expect(statusRes.state).toBe("error")
     expect(JSON.stringify(statusRes)).toContain("env: node: No such file or directory")
 
-    const pendingHandlers = createHandlers({ manifest, version: "0.0.0-beta.1", hostVersion: "2.6.7", report: async () => pending })
+    const pendingHandlers = createHandlers({ manifest, version: "0.0.0-beta.2", hostVersion: "2.6.7", report: async () => pending })
     const pendingRes = (await pendingHandlers.status!.run({}, { unguardedAgents: async () => ({ ok: true as const, agents: [] }) } as never)) as Record<string, unknown>
     expect(pendingRes.state).toBe("error")
     expect(pendingRes.nextStep).toBe("Ask again in a few seconds.")
@@ -166,7 +166,7 @@ describe("handlers and report", () => {
     }
     const nextStep = async (more: Partial<Parameters<typeof buildReport>[1]>) => {
       const report = buildReport(manifest, { ...facts, ...more })
-      const handlers = createHandlers({ manifest, version: "0.0.0-beta.1", hostVersion: "2.6.7", report: async () => report })
+      const handlers = createHandlers({ manifest, version: "0.0.0-beta.2", hostVersion: "2.6.7", report: async () => report })
       return ((await handlers.status!.run({}, { unguardedAgents: async () => ({ ok: true as const, agents: [] }) } as never)) as { nextStep: string }).nextStep
     }
     const missing = await nextStep({
