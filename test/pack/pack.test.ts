@@ -52,7 +52,7 @@ describe("packed tarball", () => {
 
     const pkg = JSON.parse(execFileSync("tar", ["-xzOf", tarball, "package/package.json"], { encoding: "utf8" }))
     expect(pkg.private).toBe(true)
-    expect(pkg.version).toBe("0.0.0-beta.4")
+    expect(pkg.version).toBe("0.0.0-beta.5")
     expect(pkg.capabilities.version).toBe(2)
     expect(pkg.capabilities.plugin.host).toEqual({ opencode: "2.6.7", tested: [] })
     expect(pkg.capabilities.accounts).toBeUndefined()

@@ -5,7 +5,7 @@
     "emitted": [],
     "status": {
       "name": "baku",
-      "version": "0.0.0-beta.4",
+      "version": "0.0.0-beta.5",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",
@@ -18,5 +18,5 @@
       "nextStep": null
     }
   },
-  "namespace": "Headless Blender 5.3 via Baku: pooled sessions, Psychoscript, spatial queries, physics bakes, tasks and Cycles/EEVEE renders. Load the baku skill first; pass the session from baku_session_open or baku_session_reset to scene tools. Not for 2D charts, plots or dashboards: use charts."
+  "namespace": "Headless Blender 5.3 via Baku: pooled sessions, Psychoscript, physics bakes, tasks and Cycles/EEVEE renders. Not for 2D charts: use charts."
 }

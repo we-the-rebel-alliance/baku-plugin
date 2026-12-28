@@ -3,7 +3,7 @@
 Install the plugin from its GitHub Release tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.0-beta.4
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.0-beta.5
 ```
 
 ## Supported platforms
@@ -17,6 +17,7 @@ Baku ships prebuilt releases for:
 ## Installing Baku
 
 - Node is not needed: the plugin uses Node on `PATH` when available, and otherwise starts its MCP wrapper with OpenCode's own runtime.
-- Under `access: "all"` (default), the plugin reuses an existing `ba` matching `manifest/baku.json` or downloads and verifies the pinned release (`0.7.5`) on first setup.
-- Under `access: "ask-changes"` or `"read-only"`, run `/baku-install` to download and verify Baku explicitly.
+- Setup checks locally for an existing `ba` matching `manifest/baku.json` (or `options.path` / `BAKU_BIN`) without downloading over the network.
+- When no `ba` binary is present locally, the plugin makes no network calls at startup and keeps the `baku` skill and MCP tools unregistered; `baku_status`, `baku_report`, and `/baku-*` commands remain available to inspect or install Baku.
+- Run `/baku-install` to download and verify the pinned release (`0.7.5`) explicitly, then restart OpenCode to connect the MCP server.
 - To supply your own `ba` binary, set `options.path` in `opencode.json`.

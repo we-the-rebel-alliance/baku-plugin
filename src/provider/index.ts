@@ -1,6 +1,6 @@
 import type { Plugin } from "@opencode/plugin"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import { bakuError, errorText } from "../constants.js"
+import { errorText } from "../constants.js"
 import type { Options, ParseResult } from "../options.js"
 import { packageRoot } from "../package.js"
 import { reasonOf } from "../redact.js"
@@ -17,15 +17,16 @@ import {
 } from "./binary.js"
 import { registerServer, resolveRuntimeDir, resolveServerEntry, serverEnvironment, type ServerSource } from "./server.js"
 
-function cachedLive(bin: string | undefined, session: string, runtimeDir?: string) {
-  let value: { at: number; live: BakuLiveStatus } | undefined
+function cachedLive(getBin: () => string | undefined, session: string, runtimeDir?: string) {
+  let value: { bin: string; at: number; live: BakuLiveStatus } | undefined
   return async (force = false): Promise<BakuLiveStatus> => {
+    const bin = getBin()
     if (bin === undefined) {
       return { daemons: [], blenderVersion: null, gpu: null, reason: "no ba binary resolved" }
     }
-    if (!force && value !== undefined && Date.now() - value.at < 3_000) return value.live
+    if (!force && value !== undefined && value.bin === bin && Date.now() - value.at < 3_000) return value.live
     const live = await readLiveStatus(bin, session, runtimeDir)
-    value = { at: Date.now(), live }
+    value = { bin, at: Date.now(), live }
     return live
   }
 }
@@ -35,6 +36,8 @@ export interface BakuProvider {
   readonly binary: BinaryInfo | undefined
   readonly cacheRoot: string
   readonly runtimeDir: string | undefined
+  readonly isAvailable: () => boolean
+  readonly setBinary: (info: BinaryInfo) => Promise<void>
   readonly report: (unguardedAgents: readonly string[], extraProblems?: readonly string[]) => Promise<Report>
   readonly live: (force?: boolean) => Promise<BakuLiveStatus>
   readonly problems: () => readonly string[]
@@ -57,20 +60,12 @@ export async function createProvider(ctx: Plugin.Context, manifest: Manifest, pa
 
   if (options !== undefined) {
     try {
+      // Local check only during setup: never download over the network on startup.
       binary = await resolveBinary({
         ...(options.path ? { optionPath: options.path } : {}),
         verify: options.verifyBinary,
         packageRoot,
         cacheRoot,
-        mayDownload: () => {
-          if (level !== "all") {
-            throw bakuError(
-              "BINARY_MISSING",
-              `Baku is not installed yet, and automatic download is disabled at access "${level}".`,
-              "Run /baku-install, then restart OpenCode.",
-            )
-          }
-        },
       })
       probe = await probeVersion(binary.path, serverEnvironment({ runtimeDir }))
     } catch (error) {
@@ -101,13 +96,21 @@ export async function createProvider(ctx: Plugin.Context, manifest: Manifest, pa
     } else problems.delete("runtime")
   })
 
-  const live = cachedLive(binary?.path, options?.session ?? "main", runtimeDir)
+  const live = cachedLive(() => binary?.path, options?.session ?? "main", runtimeDir)
 
   return {
     options,
-    binary,
+    get binary() {
+      return binary
+    },
     cacheRoot,
     runtimeDir,
+    isAvailable: () => binary !== undefined || source?.type === "adopted",
+    setBinary: async (info: BinaryInfo) => {
+      binary = info
+      binaryProblem = undefined
+      probe = await probeVersion(info.path, serverEnvironment({ runtimeDir }))
+    },
     live,
     problems: () => [...(binaryProblem ? [binaryProblem] : []), ...problems.values()],
     report: async (unguardedAgents, extraProblems = []) => {

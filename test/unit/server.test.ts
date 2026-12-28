@@ -227,7 +227,7 @@ describe("MCP server registration", () => {
       }
       const fakeRegister = async (_ctx: unknown, _manifest: unknown, handlers: typeof capturedHandlers) => {
         capturedHandlers = handlers
-        return { dispose: async () => undefined }
+        return { dispose: async () => undefined, setConnected: async () => undefined }
       }
       const dispose = await (bakuPlugin.setup as (ctx: unknown, reg: unknown) => Promise<() => Promise<void>>)(ctx, fakeRegister)
       try {
@@ -252,6 +252,206 @@ describe("MCP server registration", () => {
         await dispose()
       }
     } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("plugin setup stays quiet without a local ba binary, makes no network call, and keeps commands usable", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "baku-quiet-"))
+    const savedFetch = globalThis.fetch
+    const savedBakuBin = process.env.BAKU_BIN
+    delete process.env.BAKU_BIN
+    globalThis.fetch = (async () => {
+      throw new Error("setup must not download over the network")
+    }) as unknown as typeof fetch
+    try {
+      const registeredServers = new Map<string, unknown>()
+      const addedSkills: string[] = []
+      const addedCommands: string[] = []
+      const disposable = () => Promise.resolve({ dispose: async () => undefined })
+      const ctx = {
+        app: { version: "2.6.7" },
+        options: { installDir: join(dir, "empty-cache") },
+        mcp: {
+          transform: (cb: (e: unknown) => void) => {
+            cb({
+              get: (k: string) => registeredServers.get(k),
+              set: (k: string, v: unknown) => registeredServers.set(k, v),
+              update: () => undefined,
+            })
+            return disposable()
+          },
+          list: async () => ({ data: [] }),
+        },
+        tool: { list: async () => [], register: disposable, transform: disposable },
+        skill: {
+          transform: (cb: (e: { add(s: { id: string }): void }) => void) => {
+            cb({ add: (s) => addedSkills.push(s.id) })
+            return disposable()
+          },
+        },
+        command: {
+          transform: (cb: (e: { add(c: { name: string }): void }) => void) => {
+            cb({ add: (c) => addedCommands.push(c.name) })
+            return disposable()
+          },
+        },
+        agent: { list: async () => ({ data: [] }), transform: disposable, get: async () => undefined },
+        session: { synthetic: async () => undefined, get: async () => undefined },
+        rpc: { register: disposable },
+        permission: { transform: disposable, assert: async () => undefined, hook: disposable },
+      }
+      const fakeRegister = async () => ({ dispose: async () => undefined, setConnected: async () => undefined })
+      const dispose = await (bakuPlugin.setup as (ctx: unknown, reg: unknown) => Promise<() => Promise<void>>)(ctx, fakeRegister)
+      try {
+        expect(addedSkills).toEqual([])
+        expect(registeredServers.size).toBe(0)
+        expect(addedCommands.sort()).toEqual(["baku-doctor", "baku-install", "baku-status", "baku-stop-daemons"])
+      } finally {
+        await dispose()
+      }
+    } finally {
+      globalThis.fetch = savedFetch
+      if (savedBakuBin !== undefined) process.env.BAKU_BIN = savedBakuBin
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("plugin setup registers the baku skill when an existing local ba binary is adopted or configured", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "baku-present-"))
+    const fakeBa = join(dir, "ba")
+    writeFileSync(fakeBa, '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "ba 0.7.5"; exit 0; fi\nexit 1\n')
+    chmodSync(fakeBa, 0o755)
+    try {
+      const addedSkills: string[] = []
+      const disposable = () => Promise.resolve({ dispose: async () => undefined })
+      const ctx = {
+        app: { version: "2.6.7" },
+        options: { path: fakeBa, verifyBinary: false },
+        mcp: {
+          transform: (cb: (e: unknown) => void) => {
+            cb({ get: () => undefined, set: () => undefined, update: () => undefined })
+            return disposable()
+          },
+          list: async () => ({ data: [] }),
+        },
+        tool: { list: async () => [], register: disposable, transform: disposable },
+        skill: {
+          transform: (cb: (e: { add(s: { id: string }): void }) => void) => {
+            cb({ add: (s) => addedSkills.push(s.id) })
+            return disposable()
+          },
+        },
+        command: { transform: disposable },
+        agent: { list: async () => ({ data: [] }), transform: disposable, get: async () => undefined },
+        session: { synthetic: async () => undefined, get: async () => undefined },
+        rpc: { register: disposable },
+        permission: { transform: disposable, assert: async () => undefined, hook: disposable },
+      }
+      const fakeRegister = async () => ({ dispose: async () => undefined, setConnected: async () => undefined })
+      const dispose = await (bakuPlugin.setup as (ctx: unknown, reg: unknown) => Promise<() => Promise<void>>)(ctx, fakeRegister)
+      try {
+        expect(addedSkills).toEqual(["baku"])
+      } finally {
+        await dispose()
+      }
+
+      const adoptedSkills: string[] = []
+      const adoptedCtx = {
+        ...ctx,
+        options: { installDir: join(dir, "empty-cache") },
+        mcp: {
+          transform: (cb: (e: unknown) => void) => {
+            cb({
+              get: (k: string) => (k === "baku" ? { type: "local", command: ["/usr/local/bin/ba", "mcp", "--session", "main"] } : undefined),
+              set: () => undefined,
+              update: () => undefined,
+            })
+            return disposable()
+          },
+          list: async () => ({ data: [] }),
+        },
+        skill: {
+          transform: (cb: (e: { add(s: { id: string }): void }) => void) => {
+            cb({ add: (s) => adoptedSkills.push(s.id) })
+            return disposable()
+          },
+        },
+      }
+      const disposeAdopted = await (bakuPlugin.setup as (ctx: unknown, reg: unknown) => Promise<() => Promise<void>>)(
+        adoptedCtx,
+        async () => ({ dispose: async () => undefined, setConnected: async () => undefined }),
+      )
+      try {
+        expect(adoptedSkills).toEqual(["baku"])
+      } finally {
+        await disposeAdopted()
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("createProvider transitions isAvailable and live lookup when setBinary is called", async () => {
+    const { createProvider } = await import("../../src/provider/index.js")
+    const { manifest } = await import("../../src/manifest.js")
+    const { parseOptions } = await import("../../src/options.js")
+    const dir = mkdtempSync(join(tmpdir(), "baku-transition-"))
+    const savedBakuBin = process.env.BAKU_BIN
+    delete process.env.BAKU_BIN
+    const fakeBa = join(dir, "ba")
+    writeFileSync(
+      fakeBa,
+      [
+        "#!/bin/sh",
+        'if [ "$1" = "--version" ]; then echo "ba 0.7.5"; exit 0; fi',
+        'if [ "$1" = "daemon" ] && [ "$2" = "list" ]; then echo \'{"sessions":[]}\'; exit 0; fi',
+        'if [ "$4" = "session.ping" ]; then echo \'{"blender_version":"5.3.0","gpu":null}\'; exit 0; fi',
+        "exit 1",
+        "",
+      ].join("\n"),
+    )
+    chmodSync(fakeBa, 0o755)
+    try {
+      const disposable = () => Promise.resolve({ dispose: async () => undefined })
+      const provider = await createProvider(
+        {
+          app: { version: "2.6.7" },
+          mcp: {
+            transform: (cb: (e: unknown) => void) => {
+              cb({ get: () => undefined, set: () => undefined, update: () => undefined })
+              return disposable()
+            },
+            list: async () => ({ data: [] }),
+          },
+          tool: { list: async () => [] },
+        } as never,
+        manifest,
+        parseOptions({ installDir: join(dir, "empty-cache") }),
+      )
+      try {
+        expect(provider.isAvailable()).toBe(false)
+        expect(provider.binary).toBeUndefined()
+        expect((await provider.live(true)).reason).toBe("no ba binary resolved")
+
+        await provider.setBinary({
+          path: fakeBa,
+          version: "0.7.5",
+          source: "package",
+          verified: true,
+          platform: "linux-x64",
+          supported: true,
+          tested: true,
+        })
+        expect(provider.isAvailable()).toBe(true)
+        expect(provider.binary?.path).toBe(fakeBa)
+        expect((await provider.live(true)).blenderVersion).toBe("5.3.0")
+        expect(provider.problems()).toEqual([])
+      } finally {
+        await provider.dispose()
+      }
+    } finally {
+      if (savedBakuBin !== undefined) process.env.BAKU_BIN = savedBakuBin
       rmSync(dir, { recursive: true, force: true })
     }
   })

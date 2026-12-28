@@ -26,7 +26,7 @@ function frontmatter(text: string): { description: string; content: string } {
 }
 
 describe("skills in OpenCode 2.6.7", () => {
-  test("shipped baku skill registers with YAML folded description and content", async () => {
+  test("stays quiet when no ba binary is installed and registers the shipped skill when present", async () => {
     const pkgDir = join(root, "pkg")
     mkdirSync(join(pkgDir, "dist"), { recursive: true })
     cpSync(bundle, join(pkgDir, "dist", "index.js"))
@@ -37,31 +37,64 @@ describe("skills in OpenCode 2.6.7", () => {
       mkdirSync(dirname(dst), { recursive: true })
       cpSync(src, dst, { recursive: true })
     }
-    const projDir = join(root, "proj")
-    mkdirSync(projDir, { recursive: true })
-    writeFileSync(join(projDir, "opencode.json"), "{}")
+    const projAbsent = join(root, "proj-absent")
+    mkdirSync(projAbsent, { recursive: true })
+    writeFileSync(join(projAbsent, "opencode.json"), "{}")
 
     const { OpenCode } = await import("@opencode/sdk")
     const plugin = (await import(pathToFileURL(join(pkgDir, "dist", "index.js")).href)).default
-    const host = await OpenCode.create({
+    const absentHost = await OpenCode.create({
       app: { name: "opencode", version: "2.6.7" },
       plugins: [plugin],
-      database: { path: join(root, "opencode.db") },
+      database: { path: join(root, "opencode-absent.db") },
       models: { fetch: false },
       fs: { filewatcher: false },
-      config: { directory: projDir },
+      config: { directory: projAbsent },
       log: { level: "error", emit: () => undefined },
     })
     try {
-      const session = await host.sessions.create({ location: { directory: projDir }, agent: "build" })
-      await host.sessions.prompt({ sessionID: session.id, text: "load baku", delivery: "queue" }).catch(() => undefined)
+      const session = await absentHost.sessions.create({ location: { directory: projAbsent }, agent: "build" })
+      await absentHost.sessions.prompt({ sessionID: session.id, text: "hello", delivery: "queue" }).catch(() => undefined)
       const until = Date.now() + 20_000
       while (Date.now() < until) {
-        const list = (await host.plugin.list({ location: { directory: projDir } })) as { data: { id?: string; state?: { status?: string } }[] }
+        const list = (await absentHost.plugin.list({ location: { directory: projAbsent } })) as { data: { id?: string; state?: { status?: string } }[] }
         if (list.data.some((p) => p.id === "baku" && p.state?.status === "active")) break
         await new Promise((r) => setTimeout(r, 100))
       }
-      const skills = ((await host.skill.list({ location: { directory: projDir } })) as { data: { id: string; name: string; description?: string; content: string }[] }).data
+      const skills = ((await absentHost.skill.list({ location: { directory: projAbsent } })) as { data: { id: string }[] }).data
+      expect(skills.find((s) => s.id === "baku")).toBeUndefined()
+    } finally {
+      await absentHost.close()
+    }
+
+    const fakeBin = join(repo, "test", "fixtures", "fake-baku.mjs")
+    const projPresent = join(root, "proj-present")
+    mkdirSync(projPresent, { recursive: true })
+    writeFileSync(join(projPresent, "opencode.json"), "{}")
+    const { Plugin } = await import("@opencode/plugin")
+    const configured = Plugin.define({
+      id: plugin.id,
+      setup: (ctx) => plugin.setup({ ...ctx, options: { path: fakeBin, verifyBinary: false, runtimeDir: join(root, "baku-rt") } } as never),
+    })
+    const host = await OpenCode.create({
+      app: { name: "opencode", version: "2.6.7" },
+      plugins: [configured],
+      database: { path: join(root, "opencode-present.db") },
+      models: { fetch: false },
+      fs: { filewatcher: false },
+      config: { directory: projPresent },
+      log: { level: "error", emit: () => undefined },
+    })
+    try {
+      const session = await host.sessions.create({ location: { directory: projPresent }, agent: "build" })
+      await host.sessions.prompt({ sessionID: session.id, text: "load baku", delivery: "queue" }).catch(() => undefined)
+      const until = Date.now() + 20_000
+      while (Date.now() < until) {
+        const list = (await host.plugin.list({ location: { directory: projPresent } })) as { data: { id?: string; state?: { status?: string } }[] }
+        if (list.data.some((p) => p.id === "baku" && p.state?.status === "active")) break
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      const skills = ((await host.skill.list({ location: { directory: projPresent } })) as { data: { id: string; name: string; description?: string; content: string }[] }).data
       const found = skills.find((s) => s.id === "baku")
       expect(found).toBeDefined()
       const parsed = frontmatter(readFileSync(join(pkgDir, "skills", "baku", "SKILL.md"), "utf8"))
