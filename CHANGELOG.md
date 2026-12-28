@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.0-beta.5 (2026-12-28)
+
+- **Quiet skill surface when Baku is not installed:** gates the `baku` skill behind `createQuietSurface` based on local `ba` binary detection (or an adopted local `mcp.servers.baku` entry). When nothing is installed locally, plugin setup makes no network calls, registers no `baku` skill or MCP tools, and keeps `baku_status`, `baku_report`, RPC `status`/`report`, and the `/baku-*` slash commands usable. Running `/baku-install` activates the `baku` skill cleanly after verification.
+- **Tighter namespace summary:** trims `capabilities.plugin.summary` to a single short line (139 characters, down from 282) without directing agents to load an unregistered skill.
+- Stays on `plugin-contract` `v0.0.0-beta.7` (`3a916c63e9f3696ad9be5793f2ce54d6eda71444`).
+
 ## 0.0.0-beta.4 (2026-12-28)
 
 - **Contract:** updates `plugin-contract` to `v0.0.0-beta.7` (`3a916c63e9f3696ad9be5793f2ce54d6eda71444`) and rebuilds `dist/index.js`.

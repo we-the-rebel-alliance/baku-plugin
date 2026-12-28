@@ -65,7 +65,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
   `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.7, at commit `3a916c63e9f3696ad9be5793f2ce54d6eda71444`, `@opencode/plugin` `2.6.7`, and upstream
   `anomalyco/baku` `0.7.5` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
-- **Run by:** OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.0-beta.4` is a beta release for OpenCode `2.6.7`).
+- **Run by:** OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.0-beta.5` is a beta release for OpenCode `2.6.7`).
 
 ### Connection display
 
@@ -78,19 +78,18 @@ This plugin declares no separate account flow. Check service and local prerequis
 
 - Warm per-session Blender 5.3 daemons with transactional Psychoscript rollback and in-memory snapshots.
 - Verified `ba` + `ba-daemon` SHA-256 pin at plugin setup and MCP launch, or reuse of an already-installed matching `ba`.
-- Clean first-use installation at `access: "all"` or explicit `/baku-install` at any access level.
+- Clean on-demand installation via `/baku-install`; keeps the `baku` skill and MCP tools unregistered until `ba` is present locally.
 - Honest GPU vs CPU Cycles diagnostics in `/baku-doctor` and `/baku-status`.
 - Zero accounts, zero runtime npm dependencies, self-contained `dist/index.js` and `dist/tui.js`.
 
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.0-beta.4
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.0-beta.5
 opencode
 ```
 
-Run `/baku-status` to inspect your setup. Node is not needed: the plugin uses Node on `PATH` when available, and otherwise starts its MCP wrapper with OpenCode's own runtime. Under `access: "all"`, the plugin automatically reuses a matching `ba` `0.7.5`
-or downloads and verifies the pinned release on first start; under `ask-changes` or `read-only`, run `/baku-install`.
+Run `/baku-status` to inspect your setup. Node is not needed: the plugin uses Node on `PATH` when available, and otherwise starts its MCP wrapper with OpenCode's own runtime. Setup checks locally for a matching `ba` `0.7.5` binary (or `options.path` / `BAKU_BIN`) without downloading over the network; when none is present, the plugin stays quiet until you run `/baku-install`.
 
 ## Documentation
 

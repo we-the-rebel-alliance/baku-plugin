@@ -7369,55 +7369,55 @@ var require_dist = __commonJS({
 // src/index.ts
 import { Plugin } from "@opencode/plugin";
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-H2QBSH25.js
-var MANIFEST_VERSION = 2;
-var OPENCODE_RANGE = "2.6.7";
-var TESTED_OPENCODE = OPENCODE_RANGE;
-function hostInRange(version2) {
-  return version2 === OPENCODE_RANGE;
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-VQY7U5CB.js
+import { randomBytes } from "node:crypto";
+var SUBJECT_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device"];
+var PSEUDONYM_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device", "ip", "ref"];
+var TRACEPARENT = /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/;
+var ZERO_TRACE = /^0{32}$/;
+var ZERO_SPAN = /^0{16}$/;
+var TRACESTATE_TEXT = /^[\x21-\x7e](?:[\x20-\x7e]{0,510}[\x21-\x7e])?$/;
+function nonZeroHex(bytes) {
+  for (; ; ) {
+    const hex3 = randomBytes(bytes).toString("hex");
+    if (!/^0+$/.test(hex3)) return hex3;
+  }
 }
-var AUDIENCE_NAME = /^[a-z][a-z0-9._-]{0,63}$/;
-var AUDIENCES_LIMIT = 16;
-var SERVICE_PROTOCOL = 1;
-var SERVICE_CAPABILITIES = ["ticket", "renewal", "wake", "delivery", "narrow", "announcement"];
-var SERVICE_HOST_CAPABILITIES = ["service.ticket@1", "service.renewal@1", "service.wake@1", "service.delivery@1"];
-var PLUGIN_NAME = /^[a-z0-9]{1,31}$/;
-var EXTENSION_KEY = /^x-[a-z][a-z0-9-]*$/;
-var METHOD_CLASSES = ["read", "write", "send", "share", "delete", "export", "admin"];
-var METHOD_ACCOUNTS = ["optional", "none"];
-var METHOD_EFFECTS = ["ask", "deny"];
-function isSharePreview(method) {
-  const bare = method.startsWith("mcp:") ? method.slice("mcp:".length) : method;
-  return /^share_(?:[a-z0-9_]*_)?preview$/.test(bare);
+function isTraceparent(value) {
+  if (typeof value !== "string") return false;
+  const match = TRACEPARENT.exec(value);
+  if (match === null) return false;
+  const [, version2, traceId, spanId] = match;
+  return version2 !== "ff" && !ZERO_TRACE.test(traceId) && !ZERO_SPAN.test(spanId);
 }
-var ACCOUNT_MECHANISMS = ["integration", "mcp", "local"];
-var SOURCE_CATEGORIES = [
-  "email",
-  "chat",
-  "meeting",
-  "calendar",
-  "session",
-  "document",
-  "file",
-  "web",
-  "work",
-  "code",
-  "social"
-];
-var SOURCE_SIGNALS = ["bus", "mcp-events", "webhook"];
-var ACTION_EFFECTS = ["local", "notify", "spend", "irreversible"];
-var ERROR_SURFACES = ["status"];
-var TOOL_LIST_EVENTS = ["sign_in", "sign_out", "account_change", "credential_refresh"];
-var MAX_BYTES_LIMIT = 1048576;
-var MAX_BYTES_DEFAULT = 65536;
-var SERVICE_ID_MAX = 128;
-var SERVICE_LABEL_MAX = 64;
-var SERVICE_NAME_MAX = 64;
-var OWNER_ORGS_LIMIT = 5;
-var THUMBNAIL_URL_MAX = 2048;
-var SCOPE_KEY_KINDS = ["set", "scalar", "opaque"];
-var DETAIL_FIELDS = ["external_id", "kind", "occurred_at", "url", "thread", "actors", "labels", "hash"];
-var ACTION_EVENT_FIELDS = [...DETAIL_FIELDS, "source", "account", "reply_to", "audience", "domains"];
+function isTracestate(value) {
+  return typeof value === "string" && TRACESTATE_TEXT.test(value);
+}
+function parseTraceparent(value) {
+  if (!isTraceparent(value)) throw new TypeError(`telemetry: "${value}" is not a W3C traceparent`);
+  const [, , traceId = "", spanId = "", flags = "00"] = TRACEPARENT.exec(value) ?? [];
+  return { traceparent: value, traceId, spanId, flags: Number.parseInt(flags, 16) };
+}
+function formatTraceparent(traceId, spanId, flags) {
+  const flag = (flags & 255).toString(16).padStart(2, "0");
+  const value = `00-${traceId}-${spanId}-${flag}`;
+  if (!isTraceparent(value)) throw new TypeError("telemetry: traceId, spanId or flags are not valid");
+  return value;
+}
+function startTraceparent() {
+  return `00-${nonZeroHex(16)}-${nonZeroHex(8)}-01`;
+}
+function continueTraceparent(parent) {
+  const parsed = parseTraceparent(parent);
+  return formatTraceparent(parsed.traceId, nonZeroHex(8), parsed.flags);
+}
+function traceHeaders(trace) {
+  if (!isTraceparent(trace.traceparent)) return {};
+  return {
+    traceparent: trace.traceparent,
+    ...isTracestate(trace.tracestate) ? { tracestate: trace.tracestate } : {}
+  };
+}
 
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-5V4PAK6V.js
 var PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g;
@@ -7540,9 +7540,6 @@ function boundedSecretKinds(text3, limit = SECRET_SCAN_LIMIT, detect = secretKin
 function secretKinds(text3) {
   return [...new Set(secretFindings(text3).map((finding) => finding.kind))];
 }
-
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-RMWT4FOP.js
-var MAX_CURSOR_LENGTH = 1024;
 
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-DI2KXSJK.js
 var __defProp2 = Object.defineProperty;
@@ -16176,608 +16173,6 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-I4YWFD4K.js
-var URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,31}$/;
-var URL_SCHEMES_MAX = 8;
-var FORBIDDEN_URL_SCHEMES = Object.freeze([
-  "about",
-  "afp",
-  "applescript",
-  "blob",
-  "chrome",
-  "chrome-devtools",
-  "chrome-extension",
-  "chrome-search",
-  "chrome-untrusted",
-  "cifs",
-  "content",
-  "data",
-  "dav",
-  "davs",
-  "devtools",
-  "dict",
-  "edge",
-  "file",
-  "filesystem",
-  "ftp",
-  "ftps",
-  "gopher",
-  "hcp",
-  "http",
-  "intent",
-  "itms-services",
-  "jar",
-  "javascript",
-  "jnlp",
-  "ldap",
-  "ldaps",
-  "livescript",
-  "mhtml",
-  "microsoft-edge",
-  "mk",
-  "moz-extension",
-  "ms-appinstaller",
-  "ms-browser-extension",
-  "ms-its",
-  "ms-msdt",
-  "ms-officecmd",
-  "ms-search",
-  "nfs",
-  "rdp",
-  "res",
-  "resource",
-  "rlogin",
-  "safari-extension",
-  "safari-web-extension",
-  "search",
-  "search-ms",
-  "sftp",
-  "shell",
-  "shortcuts",
-  "smb",
-  "ssh",
-  "telnet",
-  "vbscript",
-  "view-source",
-  "vnc",
-  "vscode",
-  "ws",
-  "wss"
-]);
-function urlSchemeProblem(scheme) {
-  if (typeof scheme !== "string" || !URL_SCHEME_PATTERN.test(scheme)) {
-    return "is not a lowercase scheme name such as tg, with no colon and no slashes";
-  }
-  if (scheme === "https") return "is https, which is always allowed and is not declared";
-  if (FORBIDDEN_URL_SCHEMES.includes(scheme)) return "is forbidden and can never be declared";
-  return null;
-}
-var PRICE_PER = /^[a-z][a-z0-9-]{0,31}$/;
-var USD_MICRO_USD = 1e-6;
-var MAX_USD_MICROS = Number.MAX_SAFE_INTEGER;
-var MAX_USD = 900719925474099e-5;
-var USD_NUMBER_CONTRACT = "JSON numbers are IEEE-754 binary64 values checked through their canonical shortest roundtrip decimal string (String(value)), then exact decimal divisibility to a whole safe USD micro amount. At and above 2^33 binary64 ULP exceeds 1e-6, so multipleOf: 0.000001 is not portable across JSON Schema validators (standard Python jsonschema, zod floatSafeRemainder, exact-binary and exact-decimal token parsers disagree); usd_micros is the exact integer alternative for unambiguous values.";
-var positiveExactMicros = (value) => {
-  const micros = usdMicrosOf(value);
-  return micros !== void 0 && micros > 0;
-};
-var priceSchema = strictObject({
-  per: string2().regex(PRICE_PER, { error: "must be a lowercase word such as post or call" }),
-  usd: number2().finite().positive().max(MAX_USD, { error: `must be at most ${MAX_USD} USD, the largest exact safe USD micro price` }).refine(positiveExactMicros, { error: "must convert exactly to a whole positive USD micro amount" }).meta({ multipleOf: USD_MICRO_USD }).describe(`Positive USD price per unit. ${USD_NUMBER_CONTRACT}`)
-}).describe("One price unit: its name and exact positive USD price convertible to whole safe USD micros under the canonical IEEE-754 binary64 roundtrip decimal rule.");
-var costSchema = discriminatedUnion("class", [
-  strictObject({ class: literal("free") }).describe("A source with no provider charge. It states no price units."),
-  strictObject({ class: literal("billed"), units: array(priceSchema).min(1) }).describe("A source with a known provider charge. It states exact nonempty price units."),
-  strictObject({ class: literal("metered"), units: array(priceSchema).min(1).optional() }).describe("A metered source. Priced units are authoritative when present; omitted units mean the unit price is unknown, never free or zero.")
-]).describe("What one read costs. free states no units; billed states exact nonempty price units; metered without units means the unit price is unknown, never free.");
-function usdMicrosOf(value) {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return void 0;
-  if (value === 0) return 0;
-  const text22 = String(value);
-  const match = /^(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text22);
-  if (match === null) return void 0;
-  const whole = match[1];
-  const fraction = match[2] ?? "";
-  const exponent = match[3] === void 0 ? 0 : Number(match[3]);
-  if (!Number.isSafeInteger(exponent)) return void 0;
-  const digits = BigInt(`${whole}${fraction}`);
-  const scale = exponent - fraction.length + 6;
-  let micros;
-  if (scale >= 0) {
-    if (scale > 400) return void 0;
-    micros = digits * 10n ** BigInt(scale);
-  } else {
-    if (-scale > 400) return void 0;
-    const divisor = 10n ** BigInt(-scale);
-    if (digits % divisor !== 0n) return void 0;
-    micros = digits / divisor;
-  }
-  if (micros > BigInt(Number.MAX_SAFE_INTEGER)) return void 0;
-  return Number(micros);
-}
-var EVENT_KINDS = ["message", "meeting", "session", "bookmark", "issue", "pr", "commit", "doc", "event", "task", "file", "signal"];
-var EXTENSION_SEGMENT_MAX = 32;
-var EXTENSION_NAME = new RegExp(`^x-[a-z][a-z0-9-]{0,${EXTENSION_SEGMENT_MAX - 1}}/[a-z][a-z0-9-]{0,${EXTENSION_SEGMENT_MAX - 1}}$`);
-var isExtensionName = (name) => typeof name === "string" && EXTENSION_NAME.test(name);
-var isEventKind = (kind) => typeof kind === "string" && (EVENT_KINDS.includes(kind) || isExtensionName(kind));
-function extensionNamespace(kind) {
-  return isEventKind(kind) && kind.startsWith("x-") ? kind.slice(2, kind.indexOf("/")) : void 0;
-}
-function isEventKindIn(kind, namespace) {
-  if (!isEventKind(kind)) return false;
-  const own2 = extensionNamespace(kind);
-  return own2 === void 0 || own2 === namespace;
-}
-var EVENT_LIMITS = {
-  source: 64,
-  account: 128,
-  externalId: 512,
-  thread: 512,
-  title: 300,
-  text: 4096,
-  url: 2048,
-  actors: 20,
-  actorRole: 32,
-  actorId: 320,
-  actorName: 200,
-  labels: 20,
-  label: 64,
-  ownerId: 320,
-  ownerLabel: 200,
-  cursor: MAX_CURSOR_LENGTH,
-  scopeKeys: 16,
-  scopeKey: 64,
-  scopeValues: 64,
-  scopeValue: 256,
-  refused: 500,
-  failed: 500,
-  detail: 200,
-  costUnits: 8,
-  /** The identities one actor may carry, and the lengths of each part of one. */
-  identities: 10,
-  identityBasis: 64,
-  /** The identifier map one event may carry: at most 16 identifiers, keys up to 64 characters, string values up to 256. */
-  idKeys: 16,
-  idKey: 64,
-  idValue: 256,
-  /** The metadata one event may carry. */
-  replyTo: 512,
-  domains: 20,
-  domain: 253,
-  sections: 20,
-  sectionHeading: 300,
-  parts: 50,
-  partId: 512,
-  /** The facts one event may carry, and the lengths of their fields. */
-  facts: 20,
-  factKey: 200,
-  factTitle: 300,
-  factAttribute: 120,
-  /** The structured metadata one `signal` event may carry, and the lengths of its fields. */
-  signalSchema: 128,
-  signalSubjectType: 64,
-  signalSubjectId: 320,
-  signalSubjectLabel: 200,
-  signalCondition: 300,
-  signalMetrics: 20,
-  signalMetricName: 64,
-  signalMetricValue: 100,
-  signalMetricUnit: 20,
-  signalMetricWindow: 64,
-  signalConfidenceMethod: 64,
-  signalConfidenceCalibration: 128,
-  signalObjectBytes: 4096,
-  signalArtifactId: 320,
-  signalArtifactType: 64,
-  signalArtifactVersion: 128,
-  signalArtifactLabel: 200,
-  signalRecipients: 20,
-  signalRecipientRole: 32
-};
-var PAGE = { default: 100, min: 1, max: 500 };
-var TRUST = "untrusted";
-var ACTOR_KINDS = ["person", "agent", "bot", "service"];
-var IDENTITY_STRENGTHS = ["strong", "weak"];
-var AUDIENCES = ["dm", "group", "channel", "email", "public"];
-var FACT_TYPES = ["commitment", "person.attribute", "meeting.attended"];
-var SIGNAL_SEVERITIES = ["info", "watch", "act"];
-var REFUSAL_REASONS = ["instruction", "secret", "owner"];
-var REMOVAL_REASONS = ["deleted", "withheld", "expired"];
-var GAP_REASONS = ["expired", "window-truncated"];
-var FORBIDDEN_SCHEME_PATTERN = [...FORBIDDEN_URL_SCHEMES, "https"].map((scheme) => scheme.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-var EVENT_URL_PATTERN = `^(?:https:\\/\\/\\S+|(?!(?:${FORBIDDEN_SCHEME_PATTERN}):)[a-z][a-z0-9+.-]{0,31}:[\\x21-\\x7e]+)$`;
-var EVENT_SCHEMA = {
-  type: "object",
-  properties: {
-    source: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.source, pattern: "^[a-z][a-z0-9-]*$" },
-    account: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.account },
-    external_id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.externalId },
-    kind: {
-      type: "string",
-      pattern: `^(?:${EVENT_KINDS.join("|")}|x-[a-z][a-z0-9-]{0,${EXTENSION_SEGMENT_MAX - 1}}/[a-z][a-z0-9-]{0,${EXTENSION_SEGMENT_MAX - 1}})$`
-    },
-    occurred_at: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" },
-    thread: { type: ["string", "null"], maxLength: EVENT_LIMITS.thread },
-    actors: {
-      type: "array",
-      maxItems: EVENT_LIMITS.actors,
-      items: {
-        type: "object",
-        properties: {
-          role: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorRole, pattern: "^[a-z][a-z0-9_-]*$" },
-          id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorId, pattern: "^[a-z][a-z0-9+.-]*:\\S+$" },
-          name: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorName },
-          kind: { type: "string", enum: [...ACTOR_KINDS] },
-          identities: {
-            type: "array",
-            maxItems: EVENT_LIMITS.identities,
-            items: {
-              type: "object",
-              properties: {
-                id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorId, pattern: "^[a-z][a-z0-9+.-]*:\\S+$" },
-                strength: { type: "string", enum: [...IDENTITY_STRENGTHS] },
-                basis: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.identityBasis }
-              },
-              required: ["id", "strength", "basis"],
-              additionalProperties: true
-            }
-          },
-          self: { type: "boolean" }
-        },
-        required: ["role", "id"],
-        additionalProperties: true
-      }
-    },
-    title: { type: "string", maxLength: EVENT_LIMITS.title },
-    text: { type: "string", maxLength: EVENT_LIMITS.text },
-    // A JSON Schema cannot know a source's `urlSchemes`; `eventProblems` with the source's declaration is the real check.
-    url: { type: ["string", "null"], maxLength: EVENT_LIMITS.url, pattern: EVENT_URL_PATTERN },
-    labels: { type: "array", maxItems: EVENT_LIMITS.labels, uniqueItems: true, items: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.label, pattern: "^\\S+$" } },
-    hash: { type: "string", pattern: "^sha256:[0-9a-f]{64}$" },
-    reply_to: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.replyTo },
-    audience: { type: "string", enum: [...AUDIENCES] },
-    domains: {
-      type: "array",
-      maxItems: EVENT_LIMITS.domains,
-      items: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.domain, pattern: "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$" }
-    },
-    sections: {
-      type: "array",
-      maxItems: EVENT_LIMITS.sections,
-      items: {
-        type: "object",
-        properties: {
-          heading: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.sectionHeading },
-          text: { type: "string", maxLength: EVENT_LIMITS.text }
-        },
-        required: ["heading", "text"],
-        additionalProperties: true
-      }
-    },
-    parts: {
-      type: "array",
-      maxItems: EVENT_LIMITS.parts,
-      items: {
-        type: "object",
-        properties: {
-          id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.partId },
-          text: { type: "string", maxLength: EVENT_LIMITS.text },
-          actor: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorId }
-        },
-        required: ["id", "text"],
-        additionalProperties: true
-      }
-    },
-    facts: {
-      type: "array",
-      maxItems: EVENT_LIMITS.facts,
-      items: {
-        type: "object",
-        properties: { type: { type: "string", enum: [...FACT_TYPES] } },
-        required: ["type"],
-        additionalProperties: true
-      }
-    },
-    signal: {
-      type: "object",
-      properties: {
-        schema: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSchema },
-        subject: {
-          type: "object",
-          properties: {
-            type: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSubjectType, pattern: "^[a-z][a-z0-9_.-]*$" },
-            id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSubjectId },
-            label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSubjectLabel }
-          },
-          required: ["type", "id"],
-          additionalProperties: true
-        },
-        condition: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalCondition },
-        severity: { type: "string", enum: [...SIGNAL_SEVERITIES] },
-        metrics: {
-          type: "array",
-          maxItems: EVENT_LIMITS.signalMetrics,
-          items: {
-            type: "object",
-            properties: {
-              name: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalMetricName },
-              value: {
-                anyOf: [
-                  { type: "number" },
-                  { type: "string", maxLength: EVENT_LIMITS.signalMetricValue },
-                  { type: "boolean" },
-                  { type: "null" }
-                ]
-              },
-              unit: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalMetricUnit },
-              baseline: { anyOf: [{ type: "number" }, { type: "string", maxLength: EVENT_LIMITS.signalMetricValue }] },
-              delta: { type: "number" },
-              window: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalMetricWindow },
-              at: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" }
-            },
-            required: ["name", "value"],
-            additionalProperties: true
-          }
-        },
-        confidence: {
-          type: "object",
-          properties: {
-            value: { type: "number", minimum: 0, maximum: 1 },
-            lower: { type: "number", minimum: 0, maximum: 1 },
-            upper: { type: "number", minimum: 0, maximum: 1 },
-            method: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalConfidenceMethod },
-            sampleSize: { type: "integer", minimum: 0 },
-            calibration: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalConfidenceCalibration }
-          },
-          additionalProperties: true
-        },
-        provenance: {
-          type: "object",
-          properties: {
-            manifestSha256: { type: "string", pattern: "^(?:sha256:)?[0-9a-f]{64}$" },
-            sqlHash: { type: "string", pattern: "^(?:sha256:)?[0-9a-f]{64}$" },
-            recipeId: { type: "string", minLength: 1, maxLength: 200 }
-          },
-          additionalProperties: true
-        },
-        artifactRef: {
-          type: "object",
-          properties: {
-            id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalArtifactId },
-            type: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalArtifactType },
-            version: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalArtifactVersion },
-            url: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.url, pattern: "^https:\\/\\/\\S+$" },
-            label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalArtifactLabel }
-          },
-          required: ["id"],
-          additionalProperties: true
-        },
-        recipients: {
-          type: "array",
-          maxItems: EVENT_LIMITS.signalRecipients,
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorId, pattern: "^[a-z][a-z0-9+.-]*:\\S+$" },
-              role: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalRecipientRole, pattern: "^[a-z][a-z0-9_-]*$" },
-              label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSubjectLabel }
-            },
-            required: ["id"],
-            additionalProperties: true
-          }
-        }
-      },
-      required: ["subject", "condition", "severity"],
-      additionalProperties: true
-    },
-    ids: {
-      type: "object",
-      maxProperties: EVENT_LIMITS.idKeys,
-      propertyNames: { pattern: "^[a-zA-Z][a-zA-Z0-9_]{0,63}$" },
-      additionalProperties: {
-        anyOf: [
-          { type: "string", minLength: 1, maxLength: EVENT_LIMITS.idValue },
-          { type: "integer", minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }
-        ]
-      }
-    },
-    thumbnail: { type: "string", minLength: 1, maxLength: THUMBNAIL_URL_MAX, pattern: "^https:\\/\\/\\S+$" }
-  },
-  required: ["source", "account", "external_id", "kind", "occurred_at", "thread", "actors", "title", "text", "url", "labels", "hash"],
-  additionalProperties: true
-};
-var REMOVAL_SCHEMA = {
-  type: "object",
-  properties: {
-    external_id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.externalId },
-    at: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" },
-    reason: { type: "string", enum: [...REMOVAL_REASONS] }
-  },
-  required: ["external_id", "at", "reason"],
-  additionalProperties: true
-};
-var pageOwnerSchema = {
-  type: "object",
-  properties: {
-    id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.ownerId, pattern: "^[a-z][a-z0-9+.-]*:\\S+$" },
-    label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.ownerLabel },
-    verified: { const: false },
-    orgs: {
-      type: "array",
-      maxItems: OWNER_ORGS_LIMIT,
-      items: {
-        type: "object",
-        properties: {
-          id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.ownerId, pattern: "^[a-z][a-z0-9+.-]*:\\S+$" },
-          label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.ownerLabel }
-        },
-        required: ["id", "label"],
-        additionalProperties: true
-      }
-    }
-  },
-  required: ["id", "label"],
-  additionalProperties: true
-};
-var scopeValueSchema = { type: "string", minLength: 1, maxLength: EVENT_LIMITS.scopeValue };
-var eventCostUnitsSchema = {
-  type: "array",
-  minItems: 1,
-  maxItems: EVENT_LIMITS.costUnits,
-  items: {
-    type: "object",
-    properties: {
-      per: { type: "string", minLength: 1, pattern: "^[a-z][a-z0-9_-]*$" },
-      count: { type: "integer", minimum: 0, maximum: MAX_USD_MICROS }
-    },
-    required: ["per", "count"],
-    additionalProperties: false
-  }
-};
-var eventCostUsdSchema = {
-  type: "number",
-  minimum: 0,
-  maximum: MAX_USD,
-  multipleOf: USD_MICRO_USD,
-  description: `Non-negative USD measured usage. ${USD_NUMBER_CONTRACT}`
-};
-var eventCostUsdMicrosSchema = {
-  type: "integer",
-  minimum: 0,
-  maximum: MAX_USD_MICROS,
-  description: "Exact non-negative safe integer USD micros (at most 9007199254740991), the unambiguous integer alternative to usd for measured usage."
-};
-var eventCostSchema = {
-  type: "object",
-  properties: {
-    units: eventCostUnitsSchema,
-    usd: eventCostUsdSchema,
-    usd_micros: eventCostUsdMicrosSchema
-  },
-  additionalProperties: false,
-  description: "Measured usage: non-empty units, canonical IEEE-754 binary64 exact non-negative USD (use usd_micros for unambiguous integer micros), or safe non-negative usd_micros; never both usd and usd_micros.",
-  oneOf: [
-    {
-      type: "object",
-      properties: { units: eventCostUnitsSchema, usd: eventCostUsdSchema },
-      required: ["usd"],
-      additionalProperties: false
-    },
-    {
-      type: "object",
-      properties: { units: eventCostUnitsSchema, usd_micros: eventCostUsdMicrosSchema },
-      required: ["usd_micros"],
-      additionalProperties: false
-    },
-    {
-      type: "object",
-      properties: { units: eventCostUnitsSchema },
-      required: ["units"],
-      additionalProperties: false
-    }
-  ]
-};
-var PAGE_SCHEMA = {
-  type: "object",
-  properties: {
-    source: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.source, pattern: "^[a-z][a-z0-9-]*$" },
-    account: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.account },
-    owner: pageOwnerSchema,
-    events: { type: "array", items: EVENT_SCHEMA },
-    cursor: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.cursor },
-    more: { type: "boolean" },
-    trust: { const: TRUST },
-    scope: {
-      type: "object",
-      maxProperties: EVENT_LIMITS.scopeKeys,
-      propertyNames: { pattern: "^[a-z][A-Za-z0-9_-]*$", maxLength: EVENT_LIMITS.scopeKey },
-      additionalProperties: {
-        anyOf: [scopeValueSchema, { type: "array", maxItems: EVENT_LIMITS.scopeValues, uniqueItems: true, items: scopeValueSchema }]
-      }
-    },
-    refused: {
-      type: "array",
-      maxItems: EVENT_LIMITS.refused,
-      items: {
-        type: "object",
-        properties: {
-          external_id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.externalId },
-          reason: { type: "string", enum: [...REFUSAL_REASONS] },
-          detail: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.detail }
-        },
-        required: ["external_id", "reason"],
-        additionalProperties: true
-      }
-    },
-    failed: {
-      type: "array",
-      maxItems: EVENT_LIMITS.failed,
-      items: {
-        type: "object",
-        properties: {
-          external_id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.externalId },
-          code: { type: "string", pattern: "^[A-Z][A-Z0-9_]*$" },
-          retryAfterSec: { type: "integer", minimum: 0 }
-        },
-        required: ["external_id", "code"],
-        additionalProperties: true
-      }
-    },
-    removals: { type: "array", maxItems: EVENT_LIMITS.refused, items: REMOVAL_SCHEMA },
-    gap: {
-      type: "object",
-      properties: {
-        reason: { type: "string", enum: [...GAP_REASONS] },
-        since: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" }
-      },
-      required: ["reason", "since"],
-      additionalProperties: true
-    },
-    cost: eventCostSchema,
-    plugin: { type: "string", minLength: 1, maxLength: 214 },
-    asOf: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" }
-  },
-  required: ["source", "account", "owner", "events", "cursor", "more", "trust"],
-  additionalProperties: true
-};
-var EVENTS_LIST_INPUT_SCHEMA = {
-  type: "object",
-  properties: {
-    source: { type: "string" },
-    cursor: { type: "string" },
-    since: { type: "string" },
-    limit: { type: "integer", minimum: PAGE.min, maximum: PAGE.max },
-    scope: { type: "object" }
-  },
-  additionalProperties: false
-};
-var ERROR_CODES = [
-  "NEEDS_SIGN_IN",
-  "SCOPE_MISSING",
-  "ACCOUNT_REQUIRED",
-  "ACCOUNT_UNKNOWN",
-  "ACCOUNT_MISMATCH",
-  "CURSOR_INVALID",
-  "CURSOR_EXPIRED",
-  "RATE_LIMITED",
-  "BUDGET_EXCEEDED",
-  "SOURCE_DISABLED",
-  "TOO_LARGE",
-  "INPUT_INVALID",
-  "SOURCE_UNKNOWN",
-  "SCHEMA_VIOLATION",
-  "PERMISSION_DENIED",
-  "PLAN_INVALID",
-  "PLAN_USED",
-  "GRANT_INVALID",
-  "HOST_UNTESTED",
-  "OPTIONS_INVALID",
-  "UNAVAILABLE"
-];
-function errorCodeOf(code) {
-  return ERROR_CODES.includes(code) ? code : void 0;
-}
-
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-J66ECIF7.js
 var iso_exports = {};
 __export(iso_exports, {
@@ -18146,275 +17541,6 @@ function validator(name, schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-CCAJWFXS.js
-var text = (max) => string2().max(max);
-var httpsUrl = string2().max(2048).refine((value) => {
-  try {
-    return new URL(value).protocol === "https:";
-  } catch {
-    return false;
-  }
-}, "must be an https URL");
-var timestamp = iso_exports.datetime({ offset: true });
-var date4 = union([timestamp, string2().regex(/^\d{4}-\d{2}-\d{2}$/, "must be an ISO date-time with an offset, or a date")]);
-var item = {
-  id: string2().min(1).max(128),
-  url: httpsUrl.optional(),
-  ask: text(200).optional()
-};
-var IMAGE_DATA_URI_MAX = 1024 * 1024 - 4 * 1024;
-var TABLE_COLUMN_TYPES = ["string", "number", "integer", "boolean", "date", "date-time", "json"];
-var TABLE_LIMITS = {
-  columns: 32,
-  rows: 500,
-  cell: 4096,
-  maxBytes: 1024 * 1024
-};
-var agenda = object({
-  items: array(
-    object({
-      ...item,
-      title: text(120),
-      start: date4,
-      end: date4.optional(),
-      allDay: boolean2().optional(),
-      location: text(120).optional(),
-      calendar: text(60).optional(),
-      joinUrl: httpsUrl.optional()
-    }).strict()
-  ).max(50),
-  rangeEnd: date4.optional()
-}).strict();
-var inbox = object({
-  unread: number2().int().nonnegative().nullable(),
-  unit: text(20).optional(),
-  label: text(60).optional(),
-  items: array(
-    object({
-      ...item,
-      title: text(120),
-      from: text(60).optional(),
-      preview: text(200).optional(),
-      at: timestamp,
-      count: number2().int().nonnegative().optional(),
-      important: boolean2().optional()
-    }).strict()
-  ).max(30)
-}).strict();
-var metric = object({
-  label: text(40),
-  value: union([number2().finite(), text(20)]),
-  unit: text(10).optional(),
-  delta: object({
-    value: number2().finite(),
-    direction: _enum(["up", "down", "flat"]),
-    good: boolean2().optional()
-  }).strict().optional(),
-  spark: array(number2().finite()).max(48).optional()
-}).strict();
-var list = object({
-  items: array(
-    object({
-      id: item.id,
-      text: text(200),
-      done: boolean2().optional(),
-      note: text(200).optional(),
-      due: date4.optional()
-    }).strict()
-  ).max(50),
-  editable: boolean2()
-}).strict();
-var progress = object({
-  label: text(60),
-  value: number2().nonnegative(),
-  max: number2().positive(),
-  steps: array(object({ label: text(40), done: boolean2() }).strict()).max(12).optional(),
-  eta: timestamp.optional()
-}).strict().refine((value) => value.value <= value.max, { message: "value must not exceed max", path: ["value"] });
-var note = object({ markdown: text(16 * 1024) }).strict();
-var links = object({
-  items: array(
-    object({
-      ...item,
-      title: text(60),
-      url: httpsUrl,
-      hint: text(60).optional()
-    }).strict()
-  ).max(12)
-}).strict();
-var countdown = object({
-  label: text(60),
-  target: timestamp,
-  style: _enum(["relative", "timer"])
-}).strict();
-var image = object({
-  url: httpsUrl.optional(),
-  dataUri: string2().max(IMAGE_DATA_URI_MAX).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, "must be a base64 data URI of a png, jpeg or webp image").optional(),
-  alt: string2().min(1).max(200),
-  caption: text(120).optional()
-}).strict().refine((value) => value.url === void 0 !== (value.dataUri === void 0), { message: "give exactly one of url and dataUri" });
-var thread = object({
-  subject: text(200),
-  messages: array(
-    object({
-      ...item,
-      from: text(120),
-      at: timestamp,
-      body: text(4e3),
-      quoted: text(4e3).optional()
-    }).strict()
-  ).min(1).max(50)
-}).strict();
-var tableKey = string2().regex(/^[A-Za-z0-9_-]{1,40}$/);
-var tableColumns = union([
-  object({ key: tableKey, label: text(40) }).strict(),
-  object({ name: tableKey, type: _enum(TABLE_COLUMN_TYPES), label: text(40).optional() }).strict()
-]);
-var tableCell = union([text(TABLE_LIMITS.cell), number2().finite(), boolean2(), _null3()]);
-var tableProvenance = object({
-  manifestSha256: string2().regex(/^(?:sha256:)?[0-9a-f]{64}$/, "must be 64 lowercase hex digits, optionally prefixed with sha256:").optional(),
-  sqlHash: string2().regex(/^(?:sha256:)?[0-9a-f]{64}$/, "must be 64 lowercase hex digits, optionally prefixed with sha256:").optional(),
-  recipeId: string2().min(1).max(200).optional()
-}).strict();
-var table = object({
-  columns: array(tableColumns).min(1).max(TABLE_LIMITS.columns),
-  rows: array(record(string2(), tableCell)).max(TABLE_LIMITS.rows),
-  asOf: timestamp.optional(),
-  truncated: boolean2().optional(),
-  provenance: tableProvenance.optional(),
-  dryRun: boolean2().optional(),
-  bytesEstimated: number2().int().nonnegative().max(TABLE_LIMITS.maxBytes).optional(),
-  rowCount: number2().int().nonnegative().optional(),
-  notice: text(300).optional()
-}).strict().superRefine((value, context) => {
-  if (value.dryRun === true && value.rows.length > 0) {
-    context.addIssue({ code: "custom", path: ["rows"], message: "a dry run carries no rows" });
-  }
-  const bytes = new TextEncoder().encode(JSON.stringify(value)).length;
-  if (bytes > TABLE_LIMITS.maxBytes) {
-    context.addIssue({ code: "custom", path: [], message: `must be at most ${TABLE_LIMITS.maxBytes} bytes of JSON` });
-  }
-});
-var record2 = object({
-  title: text(120),
-  fields: array(object({ label: text(60), value: text(400) }).strict()).min(1).max(24)
-}).strict();
-var OUTPUTS = {
-  agenda: validator("output.agenda", agenda),
-  inbox: validator("output.inbox", inbox),
-  metric: validator("output.metric", metric),
-  list: validator("output.list", list),
-  progress: validator("output.progress", progress),
-  note: validator("output.note", note),
-  links: validator("output.links", links),
-  countdown: validator("output.countdown", countdown),
-  image: validator("output.image", image),
-  thread: validator("output.thread", thread),
-  table: validator("output.table", table),
-  record: validator("output.record", record2)
-};
-var OUTPUT_NAMES = Object.keys(OUTPUTS);
-function isOutputName(name) {
-  return typeof name === "string" && Object.hasOwn(OUTPUTS, name);
-}
-function isExtensionOutput(name) {
-  return typeof name === "string" && EXTENSION_NAME.test(name);
-}
-function inlineOutputSchema(schema) {
-  if (typeof schema !== "object" || schema === null || Array.isArray(schema)) return { problem: "must be a JSON Schema object" };
-  let codec2;
-  try {
-    codec2 = fromJSONSchema(schema);
-  } catch (error2) {
-    const reason = error2 instanceof Error ? error2.message.replace(/\s+/g, " ").slice(0, 200) : "it cannot be read";
-    return { problem: `must be a JSON Schema 2020-12 object this package compiles: ${reason}` };
-  }
-  return {
-    check: (data) => {
-      const checked2 = codec2.safeParse(data);
-      return checked2.success ? { ok: true, value: checked2.data } : { ok: false, problems: problemsOf(checked2.error) };
-    }
-  };
-}
-
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-W5GP3YIJ.js
-var SEGMENT = "[A-Za-z0-9_$-]+(?:\\[\\])?";
-var PICK_PATH = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT})*$`);
-
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MBOISVE3.js
-var plain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-function paramSchemaOf(spec) {
-  if (!plain(spec)) return void 0;
-  const { binding: _binding, relative: _relative, me: _me, describe: _describe, ...schema } = spec;
-  if (typeof schema["required"] !== "boolean") return schema;
-  const { required: _required, ...rest } = schema;
-  return rest;
-}
-function paramSchemaProblems(spec, what) {
-  const schema = paramSchemaOf(spec);
-  if (schema === void 0) return [`${what} must be a JSON Schema object`];
-  try {
-    fromJSONSchema(schema);
-  } catch (error2) {
-    const reason = error2 instanceof Error ? error2.message.replace(/\s+/g, " ").slice(0, 200) : "it cannot be read";
-    return [`${what} must be a JSON Schema 2020-12 object: ${reason}`];
-  }
-  return [];
-}
-
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6RJ2CGCN.js
-var DAY_MINUTES = 24 * 60;
-
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-VQY7U5CB.js
-import { randomBytes } from "node:crypto";
-var SUBJECT_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device"];
-var PSEUDONYM_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device", "ip", "ref"];
-var TRACEPARENT = /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/;
-var ZERO_TRACE = /^0{32}$/;
-var ZERO_SPAN = /^0{16}$/;
-var TRACESTATE_TEXT = /^[\x21-\x7e](?:[\x20-\x7e]{0,510}[\x21-\x7e])?$/;
-function nonZeroHex(bytes) {
-  for (; ; ) {
-    const hex3 = randomBytes(bytes).toString("hex");
-    if (!/^0+$/.test(hex3)) return hex3;
-  }
-}
-function isTraceparent(value) {
-  if (typeof value !== "string") return false;
-  const match = TRACEPARENT.exec(value);
-  if (match === null) return false;
-  const [, version2, traceId, spanId] = match;
-  return version2 !== "ff" && !ZERO_TRACE.test(traceId) && !ZERO_SPAN.test(spanId);
-}
-function isTracestate(value) {
-  return typeof value === "string" && TRACESTATE_TEXT.test(value);
-}
-function parseTraceparent(value) {
-  if (!isTraceparent(value)) throw new TypeError(`telemetry: "${value}" is not a W3C traceparent`);
-  const [, , traceId = "", spanId = "", flags = "00"] = TRACEPARENT.exec(value) ?? [];
-  return { traceparent: value, traceId, spanId, flags: Number.parseInt(flags, 16) };
-}
-function formatTraceparent(traceId, spanId, flags) {
-  const flag = (flags & 255).toString(16).padStart(2, "0");
-  const value = `00-${traceId}-${spanId}-${flag}`;
-  if (!isTraceparent(value)) throw new TypeError("telemetry: traceId, spanId or flags are not valid");
-  return value;
-}
-function startTraceparent() {
-  return `00-${nonZeroHex(16)}-${nonZeroHex(8)}-01`;
-}
-function continueTraceparent(parent) {
-  const parsed = parseTraceparent(parent);
-  return formatTraceparent(parsed.traceId, nonZeroHex(8), parsed.flags);
-}
-function traceHeaders(trace) {
-  if (!isTraceparent(trace.traceparent)) return {};
-  return {
-    traceparent: trace.traceparent,
-    ...isTracestate(trace.tracestate) ? { tracestate: trace.tracestate } : {}
-  };
-}
-
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JIHNFHOA.js
 import { createHash as createHash2 } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
@@ -19441,17 +18567,17 @@ function validateEvent(event, catalogue = CONTRACT_CATALOGUES) {
   problems.push(...secretProblems(parsed));
   return problems.length === 0 ? { ok: true, value: parsed } : { ok: false, problems };
 }
-function text2(value, where) {
+function text(value, where) {
   if (typeof value !== "string" || value.trim() === "") throw new TypeError(`telemetry: ${where} is not a non-empty string`);
   if (/[\u0000-\u001f\u007f]/.test(value)) throw new TypeError(`telemetry: ${where} carries a control character`);
   return value;
 }
 function sourceString(source2) {
   if (typeof source2 !== "object" || source2 === null) throw new TypeError("telemetry: source names the component and version");
-  const component = encodeURIComponent(text2(source2.component, "source.component"));
-  const version2 = encodeURIComponent(text2(source2.version, "source.version"));
+  const component = encodeURIComponent(text(source2.component, "source.component"));
+  const version2 = encodeURIComponent(text(source2.version, "source.version"));
   if (source2.deployment !== void 0 && source2.deployment.trim() !== "") {
-    return `plugin://${component}/${version2}/${encodeURIComponent(text2(source2.deployment, "source.deployment"))}`;
+    return `plugin://${component}/${version2}/${encodeURIComponent(text(source2.deployment, "source.deployment"))}`;
   }
   return `plugin://${component}/${version2}`;
 }
@@ -19473,7 +18599,7 @@ function cleanSubjects(subjects) {
   for (const [key, value] of Object.entries(subjects)) {
     if (!allowed.has(key)) throw new TypeError(`telemetry: subjects.${key} is not a valid subject kind`);
     if (value === void 0) continue;
-    out[key] = text2(value, `subjects.${key}`);
+    out[key] = text(value, `subjects.${key}`);
     count2 += 1;
   }
   return count2 === 0 ? void 0 : out;
@@ -19500,7 +18626,7 @@ function createEvent(input) {
   const subjects = cleanSubjects(input.subjects);
   const event = {
     specversion: "1.0",
-    id: input.id === void 0 ? randomUUID() : text2(input.id, "id"),
+    id: input.id === void 0 ? randomUUID() : text(input.id, "id"),
     time: eventTime(input.time),
     type: declared.type,
     source: sourceString(input.source),
@@ -19838,6 +18964,873 @@ function createEventLog(options) {
   };
 }
 var SUBJECT_SET = new Set(SUBJECT_KINDS);
+
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MBOISVE3.js
+var plain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function paramSchemaOf(spec) {
+  if (!plain(spec)) return void 0;
+  const { binding: _binding, relative: _relative, me: _me, describe: _describe, ...schema } = spec;
+  if (typeof schema["required"] !== "boolean") return schema;
+  const { required: _required, ...rest } = schema;
+  return rest;
+}
+function paramSchemaProblems(spec, what) {
+  const schema = paramSchemaOf(spec);
+  if (schema === void 0) return [`${what} must be a JSON Schema object`];
+  try {
+    fromJSONSchema(schema);
+  } catch (error2) {
+    const reason = error2 instanceof Error ? error2.message.replace(/\s+/g, " ").slice(0, 200) : "it cannot be read";
+    return [`${what} must be a JSON Schema 2020-12 object: ${reason}`];
+  }
+  return [];
+}
+
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-H2QBSH25.js
+var MANIFEST_VERSION = 2;
+var OPENCODE_RANGE = "2.6.7";
+var TESTED_OPENCODE = OPENCODE_RANGE;
+function hostInRange(version2) {
+  return version2 === OPENCODE_RANGE;
+}
+var AUDIENCE_NAME = /^[a-z][a-z0-9._-]{0,63}$/;
+var AUDIENCES_LIMIT = 16;
+var SERVICE_PROTOCOL = 1;
+var SERVICE_CAPABILITIES = ["ticket", "renewal", "wake", "delivery", "narrow", "announcement"];
+var SERVICE_HOST_CAPABILITIES = ["service.ticket@1", "service.renewal@1", "service.wake@1", "service.delivery@1"];
+var PLUGIN_NAME = /^[a-z0-9]{1,31}$/;
+var EXTENSION_KEY = /^x-[a-z][a-z0-9-]*$/;
+var METHOD_CLASSES = ["read", "write", "send", "share", "delete", "export", "admin"];
+var METHOD_ACCOUNTS = ["optional", "none"];
+var METHOD_EFFECTS = ["ask", "deny"];
+function isSharePreview(method) {
+  const bare = method.startsWith("mcp:") ? method.slice("mcp:".length) : method;
+  return /^share_(?:[a-z0-9_]*_)?preview$/.test(bare);
+}
+var ACCOUNT_MECHANISMS = ["integration", "mcp", "local"];
+var SOURCE_CATEGORIES = [
+  "email",
+  "chat",
+  "meeting",
+  "calendar",
+  "session",
+  "document",
+  "file",
+  "web",
+  "work",
+  "code",
+  "social"
+];
+var SOURCE_SIGNALS = ["bus", "mcp-events", "webhook"];
+var ACTION_EFFECTS = ["local", "notify", "spend", "irreversible"];
+var ERROR_SURFACES = ["status"];
+var TOOL_LIST_EVENTS = ["sign_in", "sign_out", "account_change", "credential_refresh"];
+var MAX_BYTES_LIMIT = 1048576;
+var MAX_BYTES_DEFAULT = 65536;
+var SERVICE_ID_MAX = 128;
+var SERVICE_LABEL_MAX = 64;
+var SERVICE_NAME_MAX = 64;
+var OWNER_ORGS_LIMIT = 5;
+var THUMBNAIL_URL_MAX = 2048;
+var SCOPE_KEY_KINDS = ["set", "scalar", "opaque"];
+var DETAIL_FIELDS = ["external_id", "kind", "occurred_at", "url", "thread", "actors", "labels", "hash"];
+var ACTION_EVENT_FIELDS = [...DETAIL_FIELDS, "source", "account", "reply_to", "audience", "domains"];
+
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-RMWT4FOP.js
+var MAX_CURSOR_LENGTH = 1024;
+
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-I4YWFD4K.js
+var URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,31}$/;
+var URL_SCHEMES_MAX = 8;
+var FORBIDDEN_URL_SCHEMES = Object.freeze([
+  "about",
+  "afp",
+  "applescript",
+  "blob",
+  "chrome",
+  "chrome-devtools",
+  "chrome-extension",
+  "chrome-search",
+  "chrome-untrusted",
+  "cifs",
+  "content",
+  "data",
+  "dav",
+  "davs",
+  "devtools",
+  "dict",
+  "edge",
+  "file",
+  "filesystem",
+  "ftp",
+  "ftps",
+  "gopher",
+  "hcp",
+  "http",
+  "intent",
+  "itms-services",
+  "jar",
+  "javascript",
+  "jnlp",
+  "ldap",
+  "ldaps",
+  "livescript",
+  "mhtml",
+  "microsoft-edge",
+  "mk",
+  "moz-extension",
+  "ms-appinstaller",
+  "ms-browser-extension",
+  "ms-its",
+  "ms-msdt",
+  "ms-officecmd",
+  "ms-search",
+  "nfs",
+  "rdp",
+  "res",
+  "resource",
+  "rlogin",
+  "safari-extension",
+  "safari-web-extension",
+  "search",
+  "search-ms",
+  "sftp",
+  "shell",
+  "shortcuts",
+  "smb",
+  "ssh",
+  "telnet",
+  "vbscript",
+  "view-source",
+  "vnc",
+  "vscode",
+  "ws",
+  "wss"
+]);
+function urlSchemeProblem(scheme) {
+  if (typeof scheme !== "string" || !URL_SCHEME_PATTERN.test(scheme)) {
+    return "is not a lowercase scheme name such as tg, with no colon and no slashes";
+  }
+  if (scheme === "https") return "is https, which is always allowed and is not declared";
+  if (FORBIDDEN_URL_SCHEMES.includes(scheme)) return "is forbidden and can never be declared";
+  return null;
+}
+var PRICE_PER = /^[a-z][a-z0-9-]{0,31}$/;
+var USD_MICRO_USD = 1e-6;
+var MAX_USD_MICROS = Number.MAX_SAFE_INTEGER;
+var MAX_USD = 900719925474099e-5;
+var USD_NUMBER_CONTRACT = "JSON numbers are IEEE-754 binary64 values checked through their canonical shortest roundtrip decimal string (String(value)), then exact decimal divisibility to a whole safe USD micro amount. At and above 2^33 binary64 ULP exceeds 1e-6, so multipleOf: 0.000001 is not portable across JSON Schema validators (standard Python jsonschema, zod floatSafeRemainder, exact-binary and exact-decimal token parsers disagree); usd_micros is the exact integer alternative for unambiguous values.";
+var positiveExactMicros = (value) => {
+  const micros = usdMicrosOf(value);
+  return micros !== void 0 && micros > 0;
+};
+var priceSchema = strictObject({
+  per: string2().regex(PRICE_PER, { error: "must be a lowercase word such as post or call" }),
+  usd: number2().finite().positive().max(MAX_USD, { error: `must be at most ${MAX_USD} USD, the largest exact safe USD micro price` }).refine(positiveExactMicros, { error: "must convert exactly to a whole positive USD micro amount" }).meta({ multipleOf: USD_MICRO_USD }).describe(`Positive USD price per unit. ${USD_NUMBER_CONTRACT}`)
+}).describe("One price unit: its name and exact positive USD price convertible to whole safe USD micros under the canonical IEEE-754 binary64 roundtrip decimal rule.");
+var costSchema = discriminatedUnion("class", [
+  strictObject({ class: literal("free") }).describe("A source with no provider charge. It states no price units."),
+  strictObject({ class: literal("billed"), units: array(priceSchema).min(1) }).describe("A source with a known provider charge. It states exact nonempty price units."),
+  strictObject({ class: literal("metered"), units: array(priceSchema).min(1).optional() }).describe("A metered source. Priced units are authoritative when present; omitted units mean the unit price is unknown, never free or zero.")
+]).describe("What one read costs. free states no units; billed states exact nonempty price units; metered without units means the unit price is unknown, never free.");
+function usdMicrosOf(value) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return void 0;
+  if (value === 0) return 0;
+  const text22 = String(value);
+  const match = /^(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text22);
+  if (match === null) return void 0;
+  const whole = match[1];
+  const fraction = match[2] ?? "";
+  const exponent = match[3] === void 0 ? 0 : Number(match[3]);
+  if (!Number.isSafeInteger(exponent)) return void 0;
+  const digits = BigInt(`${whole}${fraction}`);
+  const scale = exponent - fraction.length + 6;
+  let micros;
+  if (scale >= 0) {
+    if (scale > 400) return void 0;
+    micros = digits * 10n ** BigInt(scale);
+  } else {
+    if (-scale > 400) return void 0;
+    const divisor = 10n ** BigInt(-scale);
+    if (digits % divisor !== 0n) return void 0;
+    micros = digits / divisor;
+  }
+  if (micros > BigInt(Number.MAX_SAFE_INTEGER)) return void 0;
+  return Number(micros);
+}
+var EVENT_KINDS = ["message", "meeting", "session", "bookmark", "issue", "pr", "commit", "doc", "event", "task", "file", "signal"];
+var EXTENSION_SEGMENT_MAX = 32;
+var EXTENSION_NAME = new RegExp(`^x-[a-z][a-z0-9-]{0,${EXTENSION_SEGMENT_MAX - 1}}/[a-z][a-z0-9-]{0,${EXTENSION_SEGMENT_MAX - 1}}$`);
+var isExtensionName = (name) => typeof name === "string" && EXTENSION_NAME.test(name);
+var isEventKind = (kind) => typeof kind === "string" && (EVENT_KINDS.includes(kind) || isExtensionName(kind));
+function extensionNamespace(kind) {
+  return isEventKind(kind) && kind.startsWith("x-") ? kind.slice(2, kind.indexOf("/")) : void 0;
+}
+function isEventKindIn(kind, namespace) {
+  if (!isEventKind(kind)) return false;
+  const own2 = extensionNamespace(kind);
+  return own2 === void 0 || own2 === namespace;
+}
+var EVENT_LIMITS = {
+  source: 64,
+  account: 128,
+  externalId: 512,
+  thread: 512,
+  title: 300,
+  text: 4096,
+  url: 2048,
+  actors: 20,
+  actorRole: 32,
+  actorId: 320,
+  actorName: 200,
+  labels: 20,
+  label: 64,
+  ownerId: 320,
+  ownerLabel: 200,
+  cursor: MAX_CURSOR_LENGTH,
+  scopeKeys: 16,
+  scopeKey: 64,
+  scopeValues: 64,
+  scopeValue: 256,
+  refused: 500,
+  failed: 500,
+  detail: 200,
+  costUnits: 8,
+  /** The identities one actor may carry, and the lengths of each part of one. */
+  identities: 10,
+  identityBasis: 64,
+  /** The identifier map one event may carry: at most 16 identifiers, keys up to 64 characters, string values up to 256. */
+  idKeys: 16,
+  idKey: 64,
+  idValue: 256,
+  /** The metadata one event may carry. */
+  replyTo: 512,
+  domains: 20,
+  domain: 253,
+  sections: 20,
+  sectionHeading: 300,
+  parts: 50,
+  partId: 512,
+  /** The facts one event may carry, and the lengths of their fields. */
+  facts: 20,
+  factKey: 200,
+  factTitle: 300,
+  factAttribute: 120,
+  /** The structured metadata one `signal` event may carry, and the lengths of its fields. */
+  signalSchema: 128,
+  signalSubjectType: 64,
+  signalSubjectId: 320,
+  signalSubjectLabel: 200,
+  signalCondition: 300,
+  signalMetrics: 20,
+  signalMetricName: 64,
+  signalMetricValue: 100,
+  signalMetricUnit: 20,
+  signalMetricWindow: 64,
+  signalConfidenceMethod: 64,
+  signalConfidenceCalibration: 128,
+  signalObjectBytes: 4096,
+  signalArtifactId: 320,
+  signalArtifactType: 64,
+  signalArtifactVersion: 128,
+  signalArtifactLabel: 200,
+  signalRecipients: 20,
+  signalRecipientRole: 32
+};
+var PAGE = { default: 100, min: 1, max: 500 };
+var TRUST = "untrusted";
+var ACTOR_KINDS = ["person", "agent", "bot", "service"];
+var IDENTITY_STRENGTHS = ["strong", "weak"];
+var AUDIENCES = ["dm", "group", "channel", "email", "public"];
+var FACT_TYPES = ["commitment", "person.attribute", "meeting.attended"];
+var SIGNAL_SEVERITIES = ["info", "watch", "act"];
+var REFUSAL_REASONS = ["instruction", "secret", "owner"];
+var REMOVAL_REASONS = ["deleted", "withheld", "expired"];
+var GAP_REASONS = ["expired", "window-truncated"];
+var FORBIDDEN_SCHEME_PATTERN = [...FORBIDDEN_URL_SCHEMES, "https"].map((scheme) => scheme.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+var EVENT_URL_PATTERN = `^(?:https:\\/\\/\\S+|(?!(?:${FORBIDDEN_SCHEME_PATTERN}):)[a-z][a-z0-9+.-]{0,31}:[\\x21-\\x7e]+)$`;
+var EVENT_SCHEMA = {
+  type: "object",
+  properties: {
+    source: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.source, pattern: "^[a-z][a-z0-9-]*$" },
+    account: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.account },
+    external_id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.externalId },
+    kind: {
+      type: "string",
+      pattern: `^(?:${EVENT_KINDS.join("|")}|x-[a-z][a-z0-9-]{0,${EXTENSION_SEGMENT_MAX - 1}}/[a-z][a-z0-9-]{0,${EXTENSION_SEGMENT_MAX - 1}})$`
+    },
+    occurred_at: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" },
+    thread: { type: ["string", "null"], maxLength: EVENT_LIMITS.thread },
+    actors: {
+      type: "array",
+      maxItems: EVENT_LIMITS.actors,
+      items: {
+        type: "object",
+        properties: {
+          role: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorRole, pattern: "^[a-z][a-z0-9_-]*$" },
+          id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorId, pattern: "^[a-z][a-z0-9+.-]*:\\S+$" },
+          name: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorName },
+          kind: { type: "string", enum: [...ACTOR_KINDS] },
+          identities: {
+            type: "array",
+            maxItems: EVENT_LIMITS.identities,
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorId, pattern: "^[a-z][a-z0-9+.-]*:\\S+$" },
+                strength: { type: "string", enum: [...IDENTITY_STRENGTHS] },
+                basis: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.identityBasis }
+              },
+              required: ["id", "strength", "basis"],
+              additionalProperties: true
+            }
+          },
+          self: { type: "boolean" }
+        },
+        required: ["role", "id"],
+        additionalProperties: true
+      }
+    },
+    title: { type: "string", maxLength: EVENT_LIMITS.title },
+    text: { type: "string", maxLength: EVENT_LIMITS.text },
+    // A JSON Schema cannot know a source's `urlSchemes`; `eventProblems` with the source's declaration is the real check.
+    url: { type: ["string", "null"], maxLength: EVENT_LIMITS.url, pattern: EVENT_URL_PATTERN },
+    labels: { type: "array", maxItems: EVENT_LIMITS.labels, uniqueItems: true, items: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.label, pattern: "^\\S+$" } },
+    hash: { type: "string", pattern: "^sha256:[0-9a-f]{64}$" },
+    reply_to: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.replyTo },
+    audience: { type: "string", enum: [...AUDIENCES] },
+    domains: {
+      type: "array",
+      maxItems: EVENT_LIMITS.domains,
+      items: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.domain, pattern: "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$" }
+    },
+    sections: {
+      type: "array",
+      maxItems: EVENT_LIMITS.sections,
+      items: {
+        type: "object",
+        properties: {
+          heading: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.sectionHeading },
+          text: { type: "string", maxLength: EVENT_LIMITS.text }
+        },
+        required: ["heading", "text"],
+        additionalProperties: true
+      }
+    },
+    parts: {
+      type: "array",
+      maxItems: EVENT_LIMITS.parts,
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.partId },
+          text: { type: "string", maxLength: EVENT_LIMITS.text },
+          actor: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorId }
+        },
+        required: ["id", "text"],
+        additionalProperties: true
+      }
+    },
+    facts: {
+      type: "array",
+      maxItems: EVENT_LIMITS.facts,
+      items: {
+        type: "object",
+        properties: { type: { type: "string", enum: [...FACT_TYPES] } },
+        required: ["type"],
+        additionalProperties: true
+      }
+    },
+    signal: {
+      type: "object",
+      properties: {
+        schema: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSchema },
+        subject: {
+          type: "object",
+          properties: {
+            type: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSubjectType, pattern: "^[a-z][a-z0-9_.-]*$" },
+            id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSubjectId },
+            label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSubjectLabel }
+          },
+          required: ["type", "id"],
+          additionalProperties: true
+        },
+        condition: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalCondition },
+        severity: { type: "string", enum: [...SIGNAL_SEVERITIES] },
+        metrics: {
+          type: "array",
+          maxItems: EVENT_LIMITS.signalMetrics,
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalMetricName },
+              value: {
+                anyOf: [
+                  { type: "number" },
+                  { type: "string", maxLength: EVENT_LIMITS.signalMetricValue },
+                  { type: "boolean" },
+                  { type: "null" }
+                ]
+              },
+              unit: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalMetricUnit },
+              baseline: { anyOf: [{ type: "number" }, { type: "string", maxLength: EVENT_LIMITS.signalMetricValue }] },
+              delta: { type: "number" },
+              window: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalMetricWindow },
+              at: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" }
+            },
+            required: ["name", "value"],
+            additionalProperties: true
+          }
+        },
+        confidence: {
+          type: "object",
+          properties: {
+            value: { type: "number", minimum: 0, maximum: 1 },
+            lower: { type: "number", minimum: 0, maximum: 1 },
+            upper: { type: "number", minimum: 0, maximum: 1 },
+            method: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalConfidenceMethod },
+            sampleSize: { type: "integer", minimum: 0 },
+            calibration: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalConfidenceCalibration }
+          },
+          additionalProperties: true
+        },
+        provenance: {
+          type: "object",
+          properties: {
+            manifestSha256: { type: "string", pattern: "^(?:sha256:)?[0-9a-f]{64}$" },
+            sqlHash: { type: "string", pattern: "^(?:sha256:)?[0-9a-f]{64}$" },
+            recipeId: { type: "string", minLength: 1, maxLength: 200 }
+          },
+          additionalProperties: true
+        },
+        artifactRef: {
+          type: "object",
+          properties: {
+            id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalArtifactId },
+            type: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalArtifactType },
+            version: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalArtifactVersion },
+            url: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.url, pattern: "^https:\\/\\/\\S+$" },
+            label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalArtifactLabel }
+          },
+          required: ["id"],
+          additionalProperties: true
+        },
+        recipients: {
+          type: "array",
+          maxItems: EVENT_LIMITS.signalRecipients,
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorId, pattern: "^[a-z][a-z0-9+.-]*:\\S+$" },
+              role: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalRecipientRole, pattern: "^[a-z][a-z0-9_-]*$" },
+              label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSubjectLabel }
+            },
+            required: ["id"],
+            additionalProperties: true
+          }
+        }
+      },
+      required: ["subject", "condition", "severity"],
+      additionalProperties: true
+    },
+    ids: {
+      type: "object",
+      maxProperties: EVENT_LIMITS.idKeys,
+      propertyNames: { pattern: "^[a-zA-Z][a-zA-Z0-9_]{0,63}$" },
+      additionalProperties: {
+        anyOf: [
+          { type: "string", minLength: 1, maxLength: EVENT_LIMITS.idValue },
+          { type: "integer", minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }
+        ]
+      }
+    },
+    thumbnail: { type: "string", minLength: 1, maxLength: THUMBNAIL_URL_MAX, pattern: "^https:\\/\\/\\S+$" }
+  },
+  required: ["source", "account", "external_id", "kind", "occurred_at", "thread", "actors", "title", "text", "url", "labels", "hash"],
+  additionalProperties: true
+};
+var REMOVAL_SCHEMA = {
+  type: "object",
+  properties: {
+    external_id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.externalId },
+    at: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" },
+    reason: { type: "string", enum: [...REMOVAL_REASONS] }
+  },
+  required: ["external_id", "at", "reason"],
+  additionalProperties: true
+};
+var pageOwnerSchema = {
+  type: "object",
+  properties: {
+    id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.ownerId, pattern: "^[a-z][a-z0-9+.-]*:\\S+$" },
+    label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.ownerLabel },
+    verified: { const: false },
+    orgs: {
+      type: "array",
+      maxItems: OWNER_ORGS_LIMIT,
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.ownerId, pattern: "^[a-z][a-z0-9+.-]*:\\S+$" },
+          label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.ownerLabel }
+        },
+        required: ["id", "label"],
+        additionalProperties: true
+      }
+    }
+  },
+  required: ["id", "label"],
+  additionalProperties: true
+};
+var scopeValueSchema = { type: "string", minLength: 1, maxLength: EVENT_LIMITS.scopeValue };
+var eventCostUnitsSchema = {
+  type: "array",
+  minItems: 1,
+  maxItems: EVENT_LIMITS.costUnits,
+  items: {
+    type: "object",
+    properties: {
+      per: { type: "string", minLength: 1, pattern: "^[a-z][a-z0-9_-]*$" },
+      count: { type: "integer", minimum: 0, maximum: MAX_USD_MICROS }
+    },
+    required: ["per", "count"],
+    additionalProperties: false
+  }
+};
+var eventCostUsdSchema = {
+  type: "number",
+  minimum: 0,
+  maximum: MAX_USD,
+  multipleOf: USD_MICRO_USD,
+  description: `Non-negative USD measured usage. ${USD_NUMBER_CONTRACT}`
+};
+var eventCostUsdMicrosSchema = {
+  type: "integer",
+  minimum: 0,
+  maximum: MAX_USD_MICROS,
+  description: "Exact non-negative safe integer USD micros (at most 9007199254740991), the unambiguous integer alternative to usd for measured usage."
+};
+var eventCostSchema = {
+  type: "object",
+  properties: {
+    units: eventCostUnitsSchema,
+    usd: eventCostUsdSchema,
+    usd_micros: eventCostUsdMicrosSchema
+  },
+  additionalProperties: false,
+  description: "Measured usage: non-empty units, canonical IEEE-754 binary64 exact non-negative USD (use usd_micros for unambiguous integer micros), or safe non-negative usd_micros; never both usd and usd_micros.",
+  oneOf: [
+    {
+      type: "object",
+      properties: { units: eventCostUnitsSchema, usd: eventCostUsdSchema },
+      required: ["usd"],
+      additionalProperties: false
+    },
+    {
+      type: "object",
+      properties: { units: eventCostUnitsSchema, usd_micros: eventCostUsdMicrosSchema },
+      required: ["usd_micros"],
+      additionalProperties: false
+    },
+    {
+      type: "object",
+      properties: { units: eventCostUnitsSchema },
+      required: ["units"],
+      additionalProperties: false
+    }
+  ]
+};
+var PAGE_SCHEMA = {
+  type: "object",
+  properties: {
+    source: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.source, pattern: "^[a-z][a-z0-9-]*$" },
+    account: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.account },
+    owner: pageOwnerSchema,
+    events: { type: "array", items: EVENT_SCHEMA },
+    cursor: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.cursor },
+    more: { type: "boolean" },
+    trust: { const: TRUST },
+    scope: {
+      type: "object",
+      maxProperties: EVENT_LIMITS.scopeKeys,
+      propertyNames: { pattern: "^[a-z][A-Za-z0-9_-]*$", maxLength: EVENT_LIMITS.scopeKey },
+      additionalProperties: {
+        anyOf: [scopeValueSchema, { type: "array", maxItems: EVENT_LIMITS.scopeValues, uniqueItems: true, items: scopeValueSchema }]
+      }
+    },
+    refused: {
+      type: "array",
+      maxItems: EVENT_LIMITS.refused,
+      items: {
+        type: "object",
+        properties: {
+          external_id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.externalId },
+          reason: { type: "string", enum: [...REFUSAL_REASONS] },
+          detail: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.detail }
+        },
+        required: ["external_id", "reason"],
+        additionalProperties: true
+      }
+    },
+    failed: {
+      type: "array",
+      maxItems: EVENT_LIMITS.failed,
+      items: {
+        type: "object",
+        properties: {
+          external_id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.externalId },
+          code: { type: "string", pattern: "^[A-Z][A-Z0-9_]*$" },
+          retryAfterSec: { type: "integer", minimum: 0 }
+        },
+        required: ["external_id", "code"],
+        additionalProperties: true
+      }
+    },
+    removals: { type: "array", maxItems: EVENT_LIMITS.refused, items: REMOVAL_SCHEMA },
+    gap: {
+      type: "object",
+      properties: {
+        reason: { type: "string", enum: [...GAP_REASONS] },
+        since: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" }
+      },
+      required: ["reason", "since"],
+      additionalProperties: true
+    },
+    cost: eventCostSchema,
+    plugin: { type: "string", minLength: 1, maxLength: 214 },
+    asOf: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" }
+  },
+  required: ["source", "account", "owner", "events", "cursor", "more", "trust"],
+  additionalProperties: true
+};
+var EVENTS_LIST_INPUT_SCHEMA = {
+  type: "object",
+  properties: {
+    source: { type: "string" },
+    cursor: { type: "string" },
+    since: { type: "string" },
+    limit: { type: "integer", minimum: PAGE.min, maximum: PAGE.max },
+    scope: { type: "object" }
+  },
+  additionalProperties: false
+};
+var ERROR_CODES = [
+  "NEEDS_SIGN_IN",
+  "SCOPE_MISSING",
+  "ACCOUNT_REQUIRED",
+  "ACCOUNT_UNKNOWN",
+  "ACCOUNT_MISMATCH",
+  "CURSOR_INVALID",
+  "CURSOR_EXPIRED",
+  "RATE_LIMITED",
+  "BUDGET_EXCEEDED",
+  "SOURCE_DISABLED",
+  "TOO_LARGE",
+  "INPUT_INVALID",
+  "SOURCE_UNKNOWN",
+  "SCHEMA_VIOLATION",
+  "PERMISSION_DENIED",
+  "PLAN_INVALID",
+  "PLAN_USED",
+  "GRANT_INVALID",
+  "HOST_UNTESTED",
+  "OPTIONS_INVALID",
+  "UNAVAILABLE"
+];
+function errorCodeOf(code) {
+  return ERROR_CODES.includes(code) ? code : void 0;
+}
+
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-CCAJWFXS.js
+var text2 = (max) => string2().max(max);
+var httpsUrl = string2().max(2048).refine((value) => {
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}, "must be an https URL");
+var timestamp = iso_exports.datetime({ offset: true });
+var date4 = union([timestamp, string2().regex(/^\d{4}-\d{2}-\d{2}$/, "must be an ISO date-time with an offset, or a date")]);
+var item = {
+  id: string2().min(1).max(128),
+  url: httpsUrl.optional(),
+  ask: text2(200).optional()
+};
+var IMAGE_DATA_URI_MAX = 1024 * 1024 - 4 * 1024;
+var TABLE_COLUMN_TYPES = ["string", "number", "integer", "boolean", "date", "date-time", "json"];
+var TABLE_LIMITS = {
+  columns: 32,
+  rows: 500,
+  cell: 4096,
+  maxBytes: 1024 * 1024
+};
+var agenda = object({
+  items: array(
+    object({
+      ...item,
+      title: text2(120),
+      start: date4,
+      end: date4.optional(),
+      allDay: boolean2().optional(),
+      location: text2(120).optional(),
+      calendar: text2(60).optional(),
+      joinUrl: httpsUrl.optional()
+    }).strict()
+  ).max(50),
+  rangeEnd: date4.optional()
+}).strict();
+var inbox = object({
+  unread: number2().int().nonnegative().nullable(),
+  unit: text2(20).optional(),
+  label: text2(60).optional(),
+  items: array(
+    object({
+      ...item,
+      title: text2(120),
+      from: text2(60).optional(),
+      preview: text2(200).optional(),
+      at: timestamp,
+      count: number2().int().nonnegative().optional(),
+      important: boolean2().optional()
+    }).strict()
+  ).max(30)
+}).strict();
+var metric = object({
+  label: text2(40),
+  value: union([number2().finite(), text2(20)]),
+  unit: text2(10).optional(),
+  delta: object({
+    value: number2().finite(),
+    direction: _enum(["up", "down", "flat"]),
+    good: boolean2().optional()
+  }).strict().optional(),
+  spark: array(number2().finite()).max(48).optional()
+}).strict();
+var list = object({
+  items: array(
+    object({
+      id: item.id,
+      text: text2(200),
+      done: boolean2().optional(),
+      note: text2(200).optional(),
+      due: date4.optional()
+    }).strict()
+  ).max(50),
+  editable: boolean2()
+}).strict();
+var progress = object({
+  label: text2(60),
+  value: number2().nonnegative(),
+  max: number2().positive(),
+  steps: array(object({ label: text2(40), done: boolean2() }).strict()).max(12).optional(),
+  eta: timestamp.optional()
+}).strict().refine((value) => value.value <= value.max, { message: "value must not exceed max", path: ["value"] });
+var note = object({ markdown: text2(16 * 1024) }).strict();
+var links = object({
+  items: array(
+    object({
+      ...item,
+      title: text2(60),
+      url: httpsUrl,
+      hint: text2(60).optional()
+    }).strict()
+  ).max(12)
+}).strict();
+var countdown = object({
+  label: text2(60),
+  target: timestamp,
+  style: _enum(["relative", "timer"])
+}).strict();
+var image = object({
+  url: httpsUrl.optional(),
+  dataUri: string2().max(IMAGE_DATA_URI_MAX).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, "must be a base64 data URI of a png, jpeg or webp image").optional(),
+  alt: string2().min(1).max(200),
+  caption: text2(120).optional()
+}).strict().refine((value) => value.url === void 0 !== (value.dataUri === void 0), { message: "give exactly one of url and dataUri" });
+var thread = object({
+  subject: text2(200),
+  messages: array(
+    object({
+      ...item,
+      from: text2(120),
+      at: timestamp,
+      body: text2(4e3),
+      quoted: text2(4e3).optional()
+    }).strict()
+  ).min(1).max(50)
+}).strict();
+var tableKey = string2().regex(/^[A-Za-z0-9_-]{1,40}$/);
+var tableColumns = union([
+  object({ key: tableKey, label: text2(40) }).strict(),
+  object({ name: tableKey, type: _enum(TABLE_COLUMN_TYPES), label: text2(40).optional() }).strict()
+]);
+var tableCell = union([text2(TABLE_LIMITS.cell), number2().finite(), boolean2(), _null3()]);
+var tableProvenance = object({
+  manifestSha256: string2().regex(/^(?:sha256:)?[0-9a-f]{64}$/, "must be 64 lowercase hex digits, optionally prefixed with sha256:").optional(),
+  sqlHash: string2().regex(/^(?:sha256:)?[0-9a-f]{64}$/, "must be 64 lowercase hex digits, optionally prefixed with sha256:").optional(),
+  recipeId: string2().min(1).max(200).optional()
+}).strict();
+var table = object({
+  columns: array(tableColumns).min(1).max(TABLE_LIMITS.columns),
+  rows: array(record(string2(), tableCell)).max(TABLE_LIMITS.rows),
+  asOf: timestamp.optional(),
+  truncated: boolean2().optional(),
+  provenance: tableProvenance.optional(),
+  dryRun: boolean2().optional(),
+  bytesEstimated: number2().int().nonnegative().max(TABLE_LIMITS.maxBytes).optional(),
+  rowCount: number2().int().nonnegative().optional(),
+  notice: text2(300).optional()
+}).strict().superRefine((value, context) => {
+  if (value.dryRun === true && value.rows.length > 0) {
+    context.addIssue({ code: "custom", path: ["rows"], message: "a dry run carries no rows" });
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(value)).length;
+  if (bytes > TABLE_LIMITS.maxBytes) {
+    context.addIssue({ code: "custom", path: [], message: `must be at most ${TABLE_LIMITS.maxBytes} bytes of JSON` });
+  }
+});
+var record2 = object({
+  title: text2(120),
+  fields: array(object({ label: text2(60), value: text2(400) }).strict()).min(1).max(24)
+}).strict();
+var OUTPUTS = {
+  agenda: validator("output.agenda", agenda),
+  inbox: validator("output.inbox", inbox),
+  metric: validator("output.metric", metric),
+  list: validator("output.list", list),
+  progress: validator("output.progress", progress),
+  note: validator("output.note", note),
+  links: validator("output.links", links),
+  countdown: validator("output.countdown", countdown),
+  image: validator("output.image", image),
+  thread: validator("output.thread", thread),
+  table: validator("output.table", table),
+  record: validator("output.record", record2)
+};
+var OUTPUT_NAMES = Object.keys(OUTPUTS);
+function isOutputName(name) {
+  return typeof name === "string" && Object.hasOwn(OUTPUTS, name);
+}
+function isExtensionOutput(name) {
+  return typeof name === "string" && EXTENSION_NAME.test(name);
+}
+function inlineOutputSchema(schema) {
+  if (typeof schema !== "object" || schema === null || Array.isArray(schema)) return { problem: "must be a JSON Schema object" };
+  let codec2;
+  try {
+    codec2 = fromJSONSchema(schema);
+  } catch (error2) {
+    const reason = error2 instanceof Error ? error2.message.replace(/\s+/g, " ").slice(0, 200) : "it cannot be read";
+    return { problem: `must be a JSON Schema 2020-12 object this package compiles: ${reason}` };
+  }
+  return {
+    check: (data) => {
+      const checked2 = codec2.safeParse(data);
+      return checked2.success ? { ok: true, value: checked2.data } : { ok: false, problems: problemsOf(checked2.error) };
+    }
+  };
+}
 
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-5NCAFGDD.js
 var CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
@@ -22150,6 +22143,13 @@ async function createQuietSurface(options) {
     }
   };
 }
+
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-W5GP3YIJ.js
+var SEGMENT = "[A-Za-z0-9_$-]+(?:\\[\\])?";
+var PICK_PATH = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT})*$`);
+
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6RJ2CGCN.js
+var DAY_MINUTES = 24 * 60;
 
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PERGDJN7.js
 var plain5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -28586,7 +28586,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 // src/version.ts
-var VERSION = "0.0.0-beta.4";
+var VERSION = "0.0.0-beta.5";
 
 // src/provider/native.ts
 var HEX64 = /^[a-f0-9]{64}$/;
@@ -29434,7 +29434,7 @@ function registerDoctorCommand(ctx, provider) {
     })
   );
 }
-function registerInstallCommand(ctx, provider) {
+function registerInstallCommand(ctx, provider, onInstalled) {
   return ctx.command.transform(
     (editor) => editor.add({
       name: "baku-install",
@@ -29454,7 +29454,14 @@ function registerInstallCommand(ctx, provider) {
             verify: provider.options?.verifyBinary !== false,
             mayDownload: async () => void 0
           });
-          text3 = `Baku ${info.version ?? PINNED_VERSION} is installed and verified at ${info.path}. Restart OpenCode to connect the MCP server.`;
+          await provider.setBinary(info);
+          let activated = true;
+          try {
+            await onInstalled?.();
+          } catch {
+            activated = false;
+          }
+          text3 = activated ? `Baku ${info.version ?? PINNED_VERSION} is installed and verified at ${info.path}. Restart OpenCode to connect the MCP server.` : `Baku ${info.version ?? PINNED_VERSION} is installed and verified at ${info.path}. Restart OpenCode to load the skill and connect the MCP server.`;
         } catch (error2) {
           const reason = error2 instanceof Error && "code" in error2 ? error2.message : errorText("INSTALL_FAILED", reasonOf2(error2), "Check connectivity and try /baku-install again.");
           text3 = reason;
@@ -29764,15 +29771,16 @@ function registerServer(mcp, entry, record3) {
 }
 
 // src/provider/index.ts
-function cachedLive(bin, session, runtimeDir) {
+function cachedLive(getBin, session, runtimeDir) {
   let value;
   return async (force = false) => {
+    const bin = getBin();
     if (bin === void 0) {
       return { daemons: [], blenderVersion: null, gpu: null, reason: "no ba binary resolved" };
     }
-    if (!force && value !== void 0 && Date.now() - value.at < 3e3) return value.live;
+    if (!force && value !== void 0 && value.bin === bin && Date.now() - value.at < 3e3) return value.live;
     const live = await readLiveStatus(bin, session, runtimeDir);
-    value = { at: Date.now(), live };
+    value = { bin, at: Date.now(), live };
     return live;
   };
 }
@@ -29794,16 +29802,7 @@ async function createProvider(ctx, manifest2, parsed) {
         ...options.path ? { optionPath: options.path } : {},
         verify: options.verifyBinary,
         packageRoot,
-        cacheRoot,
-        mayDownload: () => {
-          if (level !== "all") {
-            throw bakuError(
-              "BINARY_MISSING",
-              `Baku is not installed yet, and automatic download is disabled at access "${level}".`,
-              "Run /baku-install, then restart OpenCode."
-            );
-          }
-        }
+        cacheRoot
       });
       probe = await probeVersion(binary.path, serverEnvironment({ runtimeDir }));
     } catch (error2) {
@@ -29830,12 +29829,20 @@ async function createProvider(ctx, manifest2, parsed) {
       );
     } else problems.delete("runtime");
   });
-  const live = cachedLive(binary?.path, options?.session ?? "main", runtimeDir);
+  const live = cachedLive(() => binary?.path, options?.session ?? "main", runtimeDir);
   return {
     options,
-    binary,
+    get binary() {
+      return binary;
+    },
     cacheRoot,
     runtimeDir,
+    isAvailable: () => binary !== void 0 || source2?.type === "adopted",
+    setBinary: async (info) => {
+      binary = info;
+      binaryProblem = void 0;
+      probe = await probeVersion(info.path, serverEnvironment({ runtimeDir }));
+    },
     live,
     problems: () => [...binaryProblem ? [binaryProblem] : [], ...problems.values()],
     report: async (unguardedAgents2, extraProblems = []) => {
@@ -29956,6 +29963,21 @@ var src_default = Plugin.define({
     const skills = readSkills();
     const parsed = parseOptions(ctx.options);
     const provider = await createProvider(ctx, manifest, parsed);
+    let registration;
+    let skillSurface;
+    let statusCmd;
+    let doctorCmd;
+    let installCmd;
+    let stopCmd;
+    const dispose = async () => {
+      await stopCmd?.dispose().catch(() => void 0);
+      await installCmd?.dispose().catch(() => void 0);
+      await doctorCmd?.dispose().catch(() => void 0);
+      await statusCmd?.dispose().catch(() => void 0);
+      await skillSurface?.dispose().catch(() => void 0);
+      await registration?.dispose().catch(() => void 0);
+      await provider.dispose().catch(() => void 0);
+    };
     try {
       const handlers = createHandlers({
         manifest,
@@ -29963,23 +29985,28 @@ var src_default = Plugin.define({
         hostVersion: ctx.app.version,
         report: provider.report
       });
-      const registration = await (hostRegister ?? register)(ctx, manifest, handlers, { localMachine: true, telemetry: { version: packageVersion } });
-      const skillRegistration = await registerSkills(ctx, skills);
-      const statusCmd = await registerStatusCommand(ctx, manifest, provider);
-      const doctorCmd = await registerDoctorCommand(ctx, provider);
-      const installCmd = await registerInstallCommand(ctx, provider);
-      const stopCmd = await registerStopDaemonsCommand(ctx, provider);
-      return async () => {
-        await stopCmd.dispose().catch(() => void 0);
-        await installCmd.dispose().catch(() => void 0);
-        await doctorCmd.dispose().catch(() => void 0);
-        await statusCmd.dispose().catch(() => void 0);
-        await skillRegistration.dispose().catch(() => void 0);
-        await registration.dispose().catch(() => void 0);
-        await provider.dispose().catch(() => void 0);
+      const available = provider.isAvailable();
+      registration = await (hostRegister ?? register)(ctx, manifest, handlers, {
+        localMachine: true,
+        telemetry: { version: packageVersion }
+      });
+      skillSurface = await createQuietSurface({
+        connected: available,
+        register: async () => {
+          const registered = await registerSkills(ctx, skills);
+          return () => registered.dispose();
+        }
+      });
+      const syncSurface = async () => {
+        await skillSurface?.setConnected(provider.isAvailable());
       };
+      statusCmd = await registerStatusCommand(ctx, manifest, provider);
+      doctorCmd = await registerDoctorCommand(ctx, provider);
+      installCmd = await registerInstallCommand(ctx, provider, syncSurface);
+      stopCmd = await registerStopDaemonsCommand(ctx, provider);
+      return dispose;
     } catch (error2) {
-      await provider.dispose().catch(() => void 0);
+      await dispose();
       throw error2;
     }
   }

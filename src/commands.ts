@@ -126,7 +126,11 @@ export function registerDoctorCommand(ctx: CommandContext, provider: BakuProvide
   )
 }
 
-export function registerInstallCommand(ctx: CommandContext, provider: BakuProvider) {
+export function registerInstallCommand(
+  ctx: CommandContext,
+  provider: BakuProvider,
+  onInstalled?: () => Promise<void> | void,
+) {
   return ctx.command.transform((editor) =>
     editor.add({
       name: "baku-install",
@@ -146,7 +150,17 @@ export function registerInstallCommand(ctx: CommandContext, provider: BakuProvid
             verify: provider.options?.verifyBinary !== false,
             mayDownload: async () => undefined,
           })
-          text = `Baku ${info.version ?? PINNED_VERSION} is installed and verified at ${info.path}. Restart OpenCode to connect the MCP server.`
+          await provider.setBinary(info)
+          let activated = true
+          try {
+            await onInstalled?.()
+          } catch {
+            // Do not report a failed skill activation as INSTALL_FAILED after the binary is verified.
+            activated = false
+          }
+          text = activated
+            ? `Baku ${info.version ?? PINNED_VERSION} is installed and verified at ${info.path}. Restart OpenCode to connect the MCP server.`
+            : `Baku ${info.version ?? PINNED_VERSION} is installed and verified at ${info.path}. Restart OpenCode to load the skill and connect the MCP server.`
         } catch (error) {
           const reason = error instanceof Error && "code" in error ? error.message : errorText("INSTALL_FAILED", reasonOf(error), "Check connectivity and try /baku-install again.")
           text = reason

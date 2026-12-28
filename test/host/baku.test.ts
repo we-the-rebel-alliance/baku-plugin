@@ -74,25 +74,29 @@ describe("baku-plugin in OpenCode 2.6.7", () => {
     }
   })
 
-  test("loads without prerequisites, asks for no sign-in and reports the missing binary", async () => {
-    const host = await startHost({ useFakeBinary: false, options: { access: "read-only" }, expectTools: false })
-    try {
-      const tools = (await host.probe().tool.list()).filter((t) => t.options?.namespace === "baku")
-      expect(tools.map((t) => t.id).sort()).toEqual(["baku_report", "baku_status"])
-      const status = await host.call("status", {})
-      expect(status.ok).toBe(true)
-      if (status.ok) {
-        const output = status.output as { state: string; accounts: unknown[]; nextStep: string | null; host: { tested: unknown[] } }
-        expect(output.state).toBe("error")
-        expect(output.accounts).toEqual([])
-        expect(output.host.tested).toEqual([])
-        expect(output.nextStep).toContain("/baku-install")
+  test("stays quiet on skills and MCP tools without prerequisites under default and read-only access while status and report still answer", async () => {
+    for (const options of [{}, { access: "read-only" }]) {
+      const host = await startHost({ useFakeBinary: false, options, expectTools: false })
+      try {
+        const tools = (await host.probe().tool.list()).filter((t) => t.options?.namespace === "baku")
+        expect(tools.map((t) => t.id).sort()).toEqual(["baku_report", "baku_status"])
+        const skills = (await host.probe().skill.list()) as { data: { id: string }[] }
+        expect(skills.data.map((s) => s.id)).not.toContain("baku")
+        const status = await host.call("status", {})
+        expect(status.ok).toBe(true)
+        if (status.ok) {
+          const output = status.output as { state: string; accounts: unknown[]; nextStep: string | null; host: { tested: unknown[] } }
+          expect(output.state).toBe("error")
+          expect(output.accounts).toEqual([])
+          expect(output.host.tested).toEqual([])
+          expect(output.nextStep).toContain("/baku-install")
+        }
+        const report = await host.call("report", {})
+        expect(report.ok).toBe(true)
+        if (report.ok) expect((report.output as { state: string }).state).toBe("not_configured")
+      } finally {
+        await host.close()
       }
-      const report = await host.call("report", {})
-      expect(report.ok).toBe(true)
-      if (report.ok) expect((report.output as { state: string }).state).toBe("not_configured")
-    } finally {
-      await host.close()
     }
   })
 
