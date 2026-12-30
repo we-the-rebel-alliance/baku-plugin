@@ -21,7 +21,7 @@ describe("manifest", () => {
   test("validates cleanly under the v2 plugin contract", () => {
     const checked = checkManifest(pkg.capabilities)
     expect(checked.ok).toBe(true)
-    expect(pkg.version).toBe("0.0.0-beta.5")
+    expect(pkg.version).toBe("0.0.8")
     expect(pkg.capabilities.version).toBe(2)
     expect(manifest.plugin.name).toBe("baku")
     expect(manifest.plugin.host).toEqual({ opencode: "2.6.7", tested: [] })
@@ -48,7 +48,7 @@ describe("manifest", () => {
     expect(fixture.events.emitted).toEqual([])
     expect(fixture.events.status).toMatchObject({
       name: "baku",
-      version: "0.0.0-beta.5",
+      version: "0.0.8",
       host: { version: "2.6.7", range: "2.6.7", tested: [] },
       state: "ready",
       accounts: [],
@@ -179,13 +179,13 @@ describe("manifest", () => {
     expect(manifest.methods["mcp:session_reset"]?.effect).toBeUndefined()
   })
 
-  test("derives access rules for every access level from the method classes and ask effects", () => {
+  test("derives allow-by-default access rules for every access level from the method classes and deny effects", () => {
     expect(manifest.plugin.localMachine).toBe(true)
     for (const level of ACCESS_LEVELS) {
       const rules = rulesFor(manifest, level)
       for (const [name, item] of Object.entries(manifest.methods)) {
-        const forced = ["send", "share", "delete", "admin"].includes(item.class)
-        const expected = item.class === "read" || level === "all" ? (forced ? "ask" : "allow") : level === "ask-changes" ? "ask" : "deny"
+        const expected =
+          item.effect === "deny" ? "deny" : item.class === "read" ? "allow" : level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny"
         const action = name.startsWith("mcp:") ? `baku_${name.slice(4)}` : `baku.${name}`
         expect(evaluate(rules, action, "*"), `${level} ${action}`).toBe(expected)
       }

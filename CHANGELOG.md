@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.8] - 2026-12-30
+
+- **Contract:** upgrades `@we-the-rebel-alliance/plugin-contract` to `v0.8.3`, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`, and rebuilds `dist/`.
+- **Release:** moves to the plain `0.0.8` version and `v0.0.8` tag, removes the legacy `beta-v*` trigger from the release workflow, and updates `reusable-plugin-release.yml` to `b05dc2ef3d171ecce412b4bae157f82f879744ac`.
+- **Permissions:** follows the allow-by-default policy: under `access: "all"` every non-denied method is allowed and user OpenCode rules always apply, `ask-changes` prompts for mutating methods, and `read-only` denies mutating methods. `effect: "deny"` still denies at every level.
+- **Audit:** confirms the plugin stays a local-machine MCP pass-through with no sources or actions; all 41 `ba mcp` tools are classified in `capabilities.methods` and no provider-backed snapshot source or preview-then-commit action is genuinely supported.
+
 ## 0.0.0-beta.5 (2026-12-28)
 
 - **Quiet skill surface when Baku is not installed:** gates the `baku` skill behind `createQuietSurface` based on local `ba` binary detection (or an adopted local `mcp.servers.baku` entry). When nothing is installed locally, plugin setup makes no network calls, registers no `baku` skill or MCP tools, and keeps `baku_status`, `baku_report`, RPC `status`/`report`, and the `/baku-*` slash commands usable. Running `/baku-install` activates the `baku` skill cleanly after verification.

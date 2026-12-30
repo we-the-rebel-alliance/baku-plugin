@@ -12,10 +12,9 @@ Render, image and asset exports are class `export` because they write local file
 call read-only with respect to the scene. Baku is account-free; there are no account permissions to grant. Unknown MCP
 tools that the plugin does not classify are reported by `report` and `/baku-status` and need a plugin update before use.
 
-Baku opts into `plugin.localMachine: true`, so under `access: "all"` ordinary local work (`render_frame`, `script_run`,
-`bake_clear` and every other local `write`, `export`, `delete` or `admin` tool) follows the person's own permission rules
-and runs without a plugin-forced question. Only a `send`, `share` or spending tool would force a fresh question under
-`all`; Baku declares no such tool. Under `ask-changes` every non-read method asks and under `read-only` it is denied. A
-rejected or unanswered ask refuses the call before dispatch. Raw pass-through MCP writes have no durable plan or
-single-use journal: under `ask-changes`, confirmation is per call; repeats are not automatic; and uncertain outcomes
-must be reconciled with reads.
+Permissions are allow-by-default: under `access: "all"` every non-denied method (`status`, `report` and all 41 `ba mcp`
+tools, including `render_frame`, `script_run` and `bake_clear`) runs without a plugin-forced question, while a person's
+own OpenCode permission rules and any `effect: "deny"` declaration always apply. Under `ask-changes` every mutating
+(non-read) method asks and under `read-only` it is denied. A rejected or unanswered ask refuses the call before dispatch.
+Raw pass-through MCP writes have no durable plan or single-use journal: under `ask-changes`, confirmation is per call;
+repeats are not automatic; and uncertain outcomes must be reconciled with reads.

@@ -71,11 +71,13 @@ test/                      unit (Vitest), host (Bun + OpenCode 2.6.7), pack (Bun
 
 ## Contract wiring
 
-- **Gate the host first.** Call `assertHost(ctx, manifest)` at the top of `setup`. The beta targets OpenCode 2.6.7 and starts on other releases with untested status;
-  only a missing required host API is refused, naming it, and `allowUntestedHost` is ignored.
-- **Local-machine write rules.** With `plugin.localMachine: true`, ordinary local methods follow the person's own rules
-  under `access: "all"`, ask under `ask-changes`, and are refused under `read-only`. Exports and uncertain outcomes must
-  never be retried automatically. Raw MCP writes go through the host permission gate and have no durable replay journal.
+- **Gate the host first.** Call `assertHost(ctx, manifest)` at the top of `setup`. The plugin targets OpenCode 2.6.7 and
+  starts on other releases with untested status; only a missing required host API is refused, naming it, and
+  `allowUntestedHost` is ignored.
+- **Permissions are allow-by-default.** Under `access: "all"` every non-denied method runs and the person's own OpenCode
+  permission rules always apply; mutating methods ask under `ask-changes` and are refused under `read-only`; a manifest
+  `effect: "deny"` denies at every level. Exports and uncertain outcomes must never be retried automatically. Raw MCP
+  writes go through the host permission gate and have no durable replay journal.
 - **Answer status with `statusAnswer`.** Pass `NO_ACCOUNTS`, `manifest`, versions, problems and `await call.unguardedAgents()`.
 - **Reuse `STATUS_SCHEMA`.** Never copy contract schemas into the plugin.
 

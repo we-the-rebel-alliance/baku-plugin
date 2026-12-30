@@ -100,7 +100,7 @@ describe("baku-plugin in OpenCode 2.6.7", () => {
     }
   })
 
-  test("lets read, write and export follow the person's rules under allow * while delete and admin ask", async () => {
+  test("allows read, write, export, delete and admin under access all without prompting", async () => {
     const host = await startHost({ options: { access: "all" } })
     try {
       const read = await host.callMcp("schema_search", { query: "render" })
@@ -114,9 +114,34 @@ describe("baku-plugin in OpenCode 2.6.7", () => {
       expect(rendered.ok, JSON.stringify(rendered)).toBe(true)
       expect(host.dispatchCount("render_frame")).toBe(1)
       expect(existsSync(join(host.bakuRoot, "out", "frame.png"))).toBe(true)
+
+      const script = await host.callMcp("script_run", { session: "stub", code: "ADD_OBJECT" }, sessionID)
+      expect(script.ok, JSON.stringify(script)).toBe(true)
+      expect(host.dispatchCount("script_run")).toBe(1)
+
+      const clear = await host.callMcp("bake_clear", { session: "stub" }, sessionID)
+      expect(clear.ok, JSON.stringify(clear)).toBe(true)
+      expect(host.dispatchCount("bake_clear")).toBe(1)
+
       const permissions = host.client.permission as unknown as { list(input: { sessionID: string }): Promise<unknown[]> }
       expect(await permissions.list({ sessionID })).toEqual([])
 
+      const rpc = await host.call("render_frame", { session: "stub", path: "rpc.png" })
+      expect(rpc.ok).toBe(false)
+      expect(host.dispatchCount("render_frame")).toBe(1)
+    } finally {
+      await host.close()
+    }
+  })
+
+  test("asks for mutating methods under ask-changes while reads run unasked", async () => {
+    const host = await startHost({ options: { access: "ask-changes" } })
+    try {
+      const read = await host.callMcp("schema_search", { query: "render" })
+      expect(read.ok, JSON.stringify(read)).toBe(true)
+      expect(host.dispatchCount("schema_search")).toBe(1)
+
+      const sessionID = await host.createSession()
       const promptTool = async (tool: string, args: Record<string, unknown>, decision: "once" | "reject") => {
         const call = host.callMcp(tool, args, sessionID)
         const prompt = await host.waitPermission(sessionID)
@@ -124,6 +149,10 @@ describe("baku-plugin in OpenCode 2.6.7", () => {
         const result = await call
         return { prompt, result }
       }
+
+      const resetApproved = await promptTool("session_reset", { session: "stub" }, "once")
+      expect(resetApproved.prompt?.action).toBe("baku_session_reset")
+      expect(resetApproved.result.ok, JSON.stringify(resetApproved.result)).toBe(true)
 
       const scriptRejected = await promptTool("script_run", { session: "stub", code: "ADD_OBJECT" }, "reject")
       expect(scriptRejected.prompt?.action).toBe("baku_script_run")
@@ -144,12 +173,6 @@ describe("baku-plugin in OpenCode 2.6.7", () => {
       expect(clearApproved.prompt?.action).toBe("baku_bake_clear")
       expect(clearApproved.result.ok, JSON.stringify(clearApproved.result)).toBe(true)
       expect(host.dispatchCount("bake_clear")).toBe(1)
-
-      expect(await permissions.list({ sessionID })).toEqual([])
-
-      const rpc = await host.call("render_frame", { session: "stub", path: "rpc.png" })
-      expect(rpc.ok).toBe(false)
-      expect(host.dispatchCount("render_frame")).toBe(1)
     } finally {
       await host.close()
     }
