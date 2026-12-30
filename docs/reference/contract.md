@@ -18,7 +18,7 @@ On each annotated `v<version>` tag on a green commit of `master`, a GitHub Relea
 
 ## Run by
 
-OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.9` is the release for OpenCode `2.6.7`).
+OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.10` is the release for OpenCode `2.6.7`).
 
 ## Identity and accounts
 

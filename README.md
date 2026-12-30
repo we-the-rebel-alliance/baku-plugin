@@ -65,7 +65,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
   `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.8.3, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`, `@opencode/plugin` `2.6.7`, and upstream
   `anomalyco/baku` `0.7.5` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
-- **Run by:** OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.9` is the release for OpenCode `2.6.7`).
+- **Run by:** OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.10` is the release for OpenCode `2.6.7`).
 
 ### Connection display
 
@@ -85,7 +85,7 @@ This plugin declares no separate account flow. Check service and local prerequis
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.9
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.10
 opencode
 ```
 
@@ -102,38 +102,7 @@ Run `/baku-status` to inspect your setup. Node is not needed: the plugin uses No
 - **Development:** [architecture](docs/architecture.md), [testing](docs/development/testing.md),
   [CI](docs/development/ci.md), and [release](docs/development/release.md)
 
-## Development
-
-Node 24 and Bun `1.4.4+` for host and pack tests:
-
-```sh
-npm ci --ignore-scripts
-npm run check
-```
-
-Build the documentation site strictly with self-hosted fonts:
-
-```sh
-python3 -m venv .venv
-.venv/bin/pip install -r docs/requirements.txt
-.venv/bin/mkdocs build --strict
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
-
-## Release
-
-An annotated tag `v<version>` on a green commit of `master` starts `release.yml`. It builds the conformance report from
-committed `dist/`, packs the tarball, computes `SHA256SUMS`, and creates the GitHub Release.
-
-## Licence
-
-MIT for this plugin package; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Upstream Baku is `GPL-3.0-or-later` and is
-not bundled.
-
-## Reference
-
-### Capabilities
+## Capabilities
 
 <!-- generated:capabilities -->
 ### Methods
@@ -198,7 +167,7 @@ None.
 None.
 <!-- /generated:capabilities -->
 
-### Errors
+## Errors
 
 <!-- generated:errors -->
 | Code | Meaning |
@@ -234,3 +203,32 @@ None.
 | `STATUS_UNAVAILABLE` | the Baku diagnostic report could not be read; restart OpenCode, shown in status |
 | `INSTALL_FAILED` | downloading or unpacking the pinned Baku runtime failed, shown in status |
 <!-- /generated:errors -->
+
+## Development
+
+Node 24 and Bun `1.4.4+` for host and pack tests:
+
+```sh
+npm ci --ignore-scripts
+npm run check
+```
+
+Build the documentation site strictly with self-hosted fonts:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r docs/requirements.txt
+.venv/bin/mkdocs build --strict
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
+
+## Release
+
+An annotated tag `v<version>` on a green commit of `master` starts `release.yml`. It builds the conformance report from
+committed `dist/`, packs the tarball, computes `SHA256SUMS`, and creates the GitHub Release.
+
+## Licence
+
+MIT for this plugin package; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Upstream Baku is `GPL-3.0-or-later` and is
+not bundled.

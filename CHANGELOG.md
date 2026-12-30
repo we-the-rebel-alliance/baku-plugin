@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.0.10] - 2026-12-30
+
+- **Documentation unification:** aligns `README.md` to the canonical ten-section layout, moves generated capabilities and
+  errors to their own sections before Development, pins the install example to `#v0.0.10`, refreshes version references in
+  the docs, and confirms the README, docs and skills describe allow-by-default permissions under `options.access: "all"`
+  alongside `ask-changes` and `read-only` with no stale beta copy.
+- **CI:** pins `reusable-plugin-ci.yml` to `b05dc2ef3d171ecce412b4bae157f82f879744ac` while keeping
+  `reusable-plugin-release.yml` at `676c58ee37ae4d3661ffca68150f37bfe84adabc`.
+- **Release:** bumps `package.json`, `package-lock.json`, `fixtures/conformance.json`, `dist/` and tests to `0.0.10`.
+
 ## [0.0.9] - 2026-12-30
 
 - **Release:** bumps to `0.0.9` and pins `reusable-plugin-release.yml` to `676c58ee37ae4d3661ffca68150f37bfe84adabc`, which supports the caller's `contents: write` permission. The `v0.0.8` tag stays in place and could not start because the previous pin required `actions: read`.
