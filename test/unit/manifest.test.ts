@@ -21,7 +21,7 @@ describe("manifest", () => {
   test("validates cleanly under the v2 plugin contract", () => {
     const checked = checkManifest(pkg.capabilities)
     expect(checked.ok).toBe(true)
-    expect(pkg.version).toBe("0.0.8")
+    expect(pkg.version).toBe("0.0.9")
     expect(pkg.capabilities.version).toBe(2)
     expect(manifest.plugin.name).toBe("baku")
     expect(manifest.plugin.host).toEqual({ opencode: "2.6.7", tested: [] })
@@ -48,7 +48,7 @@ describe("manifest", () => {
     expect(fixture.events.emitted).toEqual([])
     expect(fixture.events.status).toMatchObject({
       name: "baku",
-      version: "0.0.8",
+      version: "0.0.9",
       host: { version: "2.6.7", range: "2.6.7", tested: [] },
       state: "ready",
       accounts: [],
