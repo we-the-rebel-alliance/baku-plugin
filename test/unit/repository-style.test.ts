@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url))
 const read = (path: string) => readFileSync(`${root}${path}`, "utf8")
 const exists = (path: string) => existsSync(`${root}${path}`)
 
-const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
+const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Capabilities", "Errors", "Development", "Release", "Licence"]
 const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"]
 
 function treeFiles(directory: string): string[] {
@@ -82,13 +82,23 @@ describe("repository style", () => {
   test("README has standard sections and contract lines", () => {
     const readme = read("README.md")
     const heads = [...readme.matchAll(/^##\s+(.+)$/gm)].map((m) => m[1]!.trim().toLowerCase())
-    const indices = SECTIONS.map((s) => heads.findIndex((h) => h.startsWith(s.toLowerCase())))
-    expect(indices.filter((i) => i < 0)).toEqual([])
-    expect([...indices].sort((a, b) => a - b)).toEqual(indices)
+    expect(heads).toEqual(SECTIONS.map((section) => section.toLowerCase()))
+    expect(readme).toMatch(/^## Capabilities\n\n<!-- generated:capabilities -->$/m)
+    expect(readme).toMatch(/^## Errors\n\n<!-- generated:errors -->$/m)
 
     const contract = /^##\s+Contract\s*$([\s\S]*?)(?=^##\s|$(?![\s\S]))/m.exec(readme)?.[1] ?? ""
     for (const label of CONTRACT) {
       expect(contract).toMatch(new RegExp(`^\\s*[-*]\\s+\\*\\*${label}:\\*\\*\\s+\\S`, "m"))
+    }
+  })
+
+  test("README, docs and skills carry no stale beta or unconditional permission copy", () => {
+    const pages = ["README.md", ...treeFiles("docs").filter((path) => path.endsWith(".md")), ...treeFiles("skills").filter((path) => path.endsWith(".md"))]
+    for (const page of pages) {
+      const text = read(page)
+      expect(text, page).not.toMatch(/\bbeta\b/i)
+      expect(text, page).not.toMatch(/asks? (?:the person )?(?:before )?every (?:write|change|time)/i)
+      expect(text, page).not.toMatch(/always asks?/i)
     }
   })
 

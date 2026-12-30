@@ -1,3 +1,3 @@
 # Release
 
-An annotated tag `v<version>` on a green commit of `master` starts `.github/workflows/release.yml`, which calls `reusable-plugin-release.yml` to produce the npm tarball, `conformance.json`, and `SHA256SUMS` as GitHub Release assets. `v0.0.9` is the release for OpenCode 2.6.7.
+An annotated tag `v<version>` on a green commit of `master` starts `.github/workflows/release.yml`, which calls `reusable-plugin-release.yml` to produce the npm tarball, `conformance.json`, and `SHA256SUMS` as GitHub Release assets. `v0.0.10` is the release for OpenCode 2.6.7.

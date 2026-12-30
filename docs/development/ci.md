@@ -10,5 +10,5 @@ Every pull request runs `.github/workflows/ci.yml`:
 - **`repo-check`:** runs the organisation's repository standards checker from `we-the-rebel-alliance/.github`.
 - **`ci`:** required branch-protection check aggregating all jobs.
 
-A push to `master` also runs `.github/workflows/docs.yml`, which calls `reusable-docs-publish.yml` to build the site and
-publish it to GitHub Pages.
+A push to `master` also runs `.github/workflows/docs.yml`, which builds the MkDocs Material site and publishes it to
+GitHub Pages.
