@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.0.9] - 2026-12-30
+
+- **Release:** bumps to `0.0.9` and pins `reusable-plugin-release.yml` to `676c58ee37ae4d3661ffca68150f37bfe84adabc`, which supports the caller's `contents: write` permission. The `v0.0.8` tag stays in place and could not start because the previous pin required `actions: read`.
+
 ## [0.0.8] - 2026-12-30
 
 - **Contract:** upgrades `@we-the-rebel-alliance/plugin-contract` to `v0.8.3`, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`, and rebuilds `dist/`.
