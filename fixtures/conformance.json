@@ -1,11 +1,11 @@
 {
-  "$comment": "Synthetic status answer for @we-the-rebel-alliance/baku-plugin on the OpenCode 2.6.7 beta contract; tested stays empty pending stock binary proof. The plugin has no accounts and no bus events.",
+  "$comment": "Synthetic status answer for @we-the-rebel-alliance/baku-plugin on plugin-contract v0.8.3 for OpenCode 2.6.7; tested stays empty pending stock binary proof. The plugin has no accounts and no bus events.",
   "plugin": "@we-the-rebel-alliance/baku-plugin",
   "events": {
     "emitted": [],
     "status": {
       "name": "baku",
-      "version": "0.0.0-beta.5",
+      "version": "0.0.8",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",

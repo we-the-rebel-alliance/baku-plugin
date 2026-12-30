@@ -14,11 +14,11 @@ On each annotated `v<version>` tag on a green commit of `master`, a GitHub Relea
 
 ## Consumes
 
-`@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.7, at commit `3a916c63e9f3696ad9be5793f2ce54d6eda71444`, `@opencode/plugin` `2.6.7`, and upstream `anomalyco/baku` `0.7.5` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
+`@we-the-rebel-alliance/plugin-contract` v0.8.3, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`, `@opencode/plugin` `2.6.7`, and upstream `anomalyco/baku` `0.7.5` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
 
 ## Run by
 
-OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.0-beta.5` is a beta release for OpenCode `2.6.7`).
+OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.8` is the release for OpenCode `2.6.7`).
 
 ## Identity and accounts
 

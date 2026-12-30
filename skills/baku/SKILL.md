@@ -113,13 +113,12 @@ with `baku_ba_describe({ command })` and run them inside `baku_script_run` or vi
   `C.scene.cycles.device = 'CPU'`, `use_denoising = true`, and moderate samples on CPU-only machines.
 - Pass `strict_warnings: true` on `render.frame` or `render.sequence` to fail on severe degradation warnings instead of
   accepting broken shadows or lighting; scoped `bloom` and `isolate` are available per render call.
-- Baku opts into `plugin.localMachine: true`, so under `access: "all"` ordinary local tools (`write`, `export`, `delete`
-  and `admin`) follow the person's own permission rules without a plugin-forced question; only `send`, `share` or
-  spending tools would force a question under `all`, and Baku declares none. Under `access: "ask-changes"`, non-read
-  methods ask for confirmation; under `access: "read-only"`, only read methods run (inspections, projections, schema
-  lookups, asset library, config and job queries, session queries, snapshot diffs and waits). A rejected ask refuses
-  before dispatch. Render, image and asset exports write local files and are classed `export` even though they leave the
-  scene unchanged.
+- Permissions are allow-by-default. Under `access: "all"`, every non-denied method (`read`, `write`, `export`, `delete`
+  and `admin`) follows the person's own OpenCode permission rules without a plugin-forced question, while user rules and
+  any `effect: "deny"` declaration always apply. Under `access: "ask-changes"`, non-read methods ask for confirmation;
+  under `access: "read-only"`, only read methods run (inspections, projections, schema lookups, asset library, config and
+  job queries, session queries, snapshot diffs and waits). A rejected ask refuses before dispatch. Render, image and
+  asset exports write local files and are classed `export` even though they leave the scene unchanged.
 - Raw writes have no automatic retries or durable replay journal. If a call errors or its response is lost after
   dispatch, treat the outcome as uncertain: inspect scene, session, job and files with read tools before any new
   attempt.

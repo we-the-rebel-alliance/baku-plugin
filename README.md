@@ -52,7 +52,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 - **Keeps MIT/GPL boundaries clean.** The plugin is MIT licensed and executes `ba` as a separate stdio process without
   bundling GPL binaries into git or release tarballs.
 - **Applies contract access rules.** Classifies all 41 exposed `ba mcp` tools (`read`, `write`, `export`, `delete`, `admin`) so
-  `access: "all" | "ask-changes" | "read-only"` enforces permissions consistently across every agent.
+  allow-by-default `access: "all" | "ask-changes" | "read-only"` and user OpenCode rules enforce permissions consistently across every agent.
 - **Reports live diagnostics.** `status` answers the contract `STATUS_SCHEMA`; `report`, `/baku-status`, `/baku-doctor`,
   and the `/baku` TUI dialogue report binary verification, active daemons, and GPU vs CPU Cycles readiness.
 
@@ -63,15 +63,15 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
 - **Not for:** 2D charts, SVG/Vega/ECharts plots, tables or diagrams, which belong to `charts-plugin`.
 - **Publishes:** on each annotated `v<version>` tag on a green commit of `master`, a GitHub Release containing the packed npm tarball
   `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.7, at commit `3a916c63e9f3696ad9be5793f2ce54d6eda71444`, `@opencode/plugin` `2.6.7`, and upstream
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.8.3, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`, `@opencode/plugin` `2.6.7`, and upstream
   `anomalyco/baku` `0.7.5` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
-- **Run by:** OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.0-beta.5` is a beta release for OpenCode `2.6.7`).
+- **Run by:** OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.8` is the release for OpenCode `2.6.7`).
 
 ### Connection display
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta.7/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.8.3/docs/reference/presentation.md).
 This plugin declares no separate account flow. Check service and local prerequisites before showing it as ready.
 
 ## Highlights
@@ -85,7 +85,7 @@ This plugin declares no separate account flow. Check service and local prerequis
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.0-beta.5
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.8
 opencode
 ```
 
@@ -216,6 +216,7 @@ None.
 | `TOO_LARGE` | the answer is larger than the source's maxBytes |
 | `INPUT_INVALID` | the input does not match the method's schema |
 | `SOURCE_UNKNOWN` | the plugin declares no such source |
+| `NOT_FOUND` | the requested item does not exist |
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
 | `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
