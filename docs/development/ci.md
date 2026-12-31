@@ -6,7 +6,7 @@ Every pull request runs `.github/workflows/ci.yml`:
   check, the unit suite, `plugin-kit check`, `plugin-kit docs --check`, `mkdocs build --strict`, `actionlint`, and the
   OpenCode 2.6.7 install smoke test).
 - **`suite`:** runs `npm run test:pack` and `npm run test:host` on Bun. It also checks the SHA-256 of the Linux
-  archive and runs the MCP tests with the pinned `ba` and `ba-daemon` on CPU Cycles.
+  archive and runs CPU Cycles and Bullet rigid-body tests with the pinned `ba` and `ba-daemon` over MCP.
 - **`brand`:** runs `node scripts/brand-guard.mjs`.
 - **`repo-check`:** runs the organisation's repository standards checker from `we-the-rebel-alliance/.github`.
 - **`ci`:** required branch-protection check aggregating all jobs.

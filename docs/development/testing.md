@@ -1,10 +1,14 @@
 # Testing
 
-Set `BAKU_TEST_BIN` to the absolute path of the pinned `ba` and run `npm test` to include the native test.
-CI supplies this binary. The test verifies both executables, starts the plugin wrapper in a disposable workspace,
+Set `BAKU_TEST_BIN` to the absolute path of the pinned `ba` and run `npm test` to include the native tests.
+CI supplies this binary. The first test verifies both executables, starts the plugin wrapper in a disposable workspace,
 checks the stateless tool list and renders a cube with CPU Cycles. A missing camera must fail cleanly and leave
 the first image intact. The test shuts down its own session. The upstream task-board `status` collides with the
 plugin health method and stays available through `ba status` on the CLI.
+
+The second test reads the rigid-body example from the shipped skill, checks it against `tools/list` and runs it
+through the wrapper. It samples a falling sphere before, during and after contact with a static floor, then clears
+the Bullet cache. Both tests run with the GPU disabled.
 
 - **Unit suite (`npm test`):** checks the presentation sidecar with `scripts/check-presentation.mjs`, then runs Vitest tests covering manifest, options, native pin parsing, binary resolution, MCP server registration/conflict adoption, handlers, commands, TUI view, redaction, brand guard, NOTICE, and repository style.
 - **Pack suite (`npm run test:pack`):** Bun tests packing the tarball, verifying contents, executable permissions on `bin/mcp.mjs`, zero runtime deps, and self-contained bundles.

@@ -65,7 +65,7 @@ An unofficial plugin. It is not affiliated with OpenCode, Anomaly, or the Blende
   `we-the-rebel-alliance-baku-plugin-<version>.tgz`, `conformance.json`, and `SHA256SUMS`.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.8.4, at commit `bb9759606653f791f691fc508b62a8b71140bd8f`, `@opencode/plugin` `2.6.7`, and upstream
   `anomalyco/baku` `0.7.5` (`GPL-3.0-or-later`, pinned by SHA-256 in `manifest/baku.json`).
-- **Run by:** OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.11` is the release for OpenCode `2.6.7`).
+- **Run by:** OpenCode `2.6.7`, installed from a GitHub Release tag (`v0.0.12` is the release for OpenCode `2.6.7`).
 
 ### Connection display
 
@@ -85,7 +85,7 @@ This plugin declares no separate account flow. Check service and local prerequis
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.11
+opencode plugin add github:we-the-rebel-alliance/baku-plugin#v0.0.12
 opencode
 ```
 

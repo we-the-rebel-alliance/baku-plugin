@@ -21,8 +21,8 @@ with `baku_ba_describe({ command })` and run them inside `baku_script_run` or vi
 
 1. **Search and reuse first.** Query bundled extensions with `baku_ba_describe({ topic: "extensions", query: "<task>" })`
    and call matching packs through `await ba.extensions.use("id#op", input)`. Check asset libraries
-   (`baku_asset_library`, `baku_asset_load`, `baku_asset_import`), GPU-accelerated physics (`baku_bake_physics` with
-   `CLOTH`, `SOFT_BODY`, `RIGIDBODY`/`RIGID_BODY`, or `FLUID`), and fluid/cloth/soft-body/rigid presets
+   (`baku_asset_library`, `baku_asset_load`, `baku_asset_import`), scene physics (`baku_bake_physics` with
+   `CLOTH`, `RIGIDBODY` or `FLUID`), and fluid/cloth/soft-body/rigid presets
    (`ba.fluid.presets()`, `ba.softbody.presets()`, `ba.rigid.presets()`). Do not hand-code complex anatomy, footwear,
    tailored garments, or fluids with JS vertex math.
 2. **Open or reset once.** Start with `baku_session_open({ session?, path, request_key?, run_scripts? })` or
@@ -46,12 +46,11 @@ with `baku_ba_describe({ command })` and run them inside `baku_script_run` or vi
    one `baku_script_run` call, or pass `post: { inspect, save, preview, checkpoint, log }` to read back, save a fresh
    `.blend` copy (`//` is the open `.blend` folder; existing paths are refused by `session_save` and `post.save`), render
    a preview (`attach: "small"` default with `save`, `"full"` for reference diffs, `"none"` for numeric trials),
-   checkpoint, and append JSONL in one call (`result.post`). Use `rollback: true` (with `atomic: true`, no `post`) for
-   temporary measurement edits that undo automatically on success.
-5. **Review multiple angles and motion at strip size.** Pass `views: [{ label, location, target, lens? }, ...]` (or
-   `targets: ["Hero"], stats_overlay: true`) to `baku_render_contact_sheet` to inspect multiple viewpoints without
-   creating scene cameras, or pass `frames` / `shots: true` (and `alpha: true` for transparent sprite sheets) before
-   committing to `baku_render_sequence`.
+   checkpoint, and append JSONL in one call (`result.post`). For automatic undo after temporary edits, the full
+   `script.run` command supports `rollback: true` with `atomic: true` and no `post`. Check the client schema first.
+5. **Review multiple angles and motion at strip size.** Use `baku_render_contact_sheet` with `frames` or `shots: true`
+   (and `alpha: true` for transparent sprite sheets) before committing to `baku_render_sequence`. For custom angles,
+   use `await ba.render.contact_sheet(...)` in Psychoscript with `views` or `targets` and `stats_overlay`.
 6. **Wait cleanly and shut down.** Pass `background: true` (and `worker` on CLI/script `render.sequence` to pin one
    farm peer) to `baku_render_sequence` and block once on `baku_job_wait({ session, job_id })`. To cancel a running job,
    call `baku_job_cancel({ session, job_id })` and check the cancelled outcome with `baku_job_wait`; a cancelled job
@@ -63,7 +62,7 @@ with `baku_ba_describe({ command })` and run them inside `baku_script_run` or vi
 ## Psychoscript, geometry, images, exports, physics, and tasks
 
 - `baku_script_run` accepts inline `code`, an existing file `path`, or a `Text` datablock name `text` (runs under a
-  closed scene-editing profile). Pass `typescript: true` (or `.ts`/`.mts`) for erasable TypeScript.
+  closed scene-editing profile). Use a `.ts` or `.mts` path for erasable TypeScript.
 - Operator kwargs pass as one object: `bpy.ops.mesh.primitive_uv_sphere_add({ radius: 1, location: [0, 0, 1] })`.
 - No operator overloading: `m.matmul(v)`, `v.add(u)`, `v.sub(u)`, `v.mul(s)`, `v.div(s)`, `v.dot(u)`, `v.cross(u)`.
 - Construct `Vector([x, y, z])`, `Matrix(...)`, `Euler(...)`, `Quaternion(...)` without `new`.
@@ -91,9 +90,6 @@ with `baku_ba_describe({ command })` and run them inside `baku_script_run` or vi
   if `format` is passed, it must match the extension (`AUTO` was removed). glTF exports support `gltf_compression`
   (`none`, `meshopt`, `draco`), `max_texture_edge`, and `budget` checks; `ba.export.glb` writes atomically and returns
   triangle, defect, and Y-up bounds metrics.
-- `baku_bake_physics` routes `CLOTH`, `SOFT_BODY`, and `RIGIDBODY`/`RIGID_BODY` (`solver: "AUTO"`) to pure-Rust GPU
-  XPBD when supported with Blender fallback, and supports `FLUID` (`solver: "GPU"`, `gpu_fluid`, `ba.fluid.solve` V5 or
-  opt-in V6 MGPCG `v6: true`) alongside Mantaflow.
 - Look up live Blender types and parameters with `baku_schema_search`, `baku_schema_describe`, and `baku_ba_describe`
   (including `topic` and `query`) instead of guessing.
 - For multi-agent or parallel productions, coordinate shared cards and reproducible artifacts with `baku_task`,
@@ -101,6 +97,31 @@ with `baku_ba_describe({ command })` and run them inside `baku_script_run` or vi
   `assemble` (use `ba status` on CLI for the task board; in OpenCode `baku_status` checks plugin health).
 - Load `references/js.md` for bpy-to-JS rules and binary bulk data, `references/animation.md` for actions and EEVEE
   shader keys, and `references/scene.md` for library appending and reference-guided camera/lighting alignment.
+
+## Physics: direct tools and Psychoscript
+
+Use the input schema of the tool you call. Baku 0.7.5 lists a smaller set of parameters over MCP than the full
+commands in `baku_ba_describe`. For an existing rigid-body world, replace `<session>` with its ID and call
+`baku_bake_physics` with the following input. Omit `solver` for automatic selection. The native CPU cache uses Bullet.
+
+```json
+{"session":"<session>","kind":"RIGIDBODY","frame_start":1,"frame_end":60}
+```
+
+Check `solver`, `errors` and `total_frames`, then sample the transforms with `baku_scene_object_inspect`. The whole
+rigid-body world shares one cache. Clear it with `baku_bake_clear` and `kind: "RIGIDBODY"` only when intended.
+For cloth use `CLOTH`. For fluids use `FLUID` with Mantaflow or `solver: "GPU"` and `gpu_fluid`.
+
+For soft bodies, explicit rigid solvers and quality presets, inspect `baku_ba_describe({command:"bake.physics",full:true})`.
+When authorised to run a script, call `await ba.bake.physics(...)` inside `baku_script_run`. This command accepts
+`kind: "SOFT_BODY"` and the rigid alias `RIGID_BODY`. Example for an existing rigid-body world:
+
+```js
+return await ba.bake.physics({kind:"RIGIDBODY", solver:"BULLET", rigid_preset:"balanced", frame_start:1, frame_end:60})
+```
+
+`ba.cloth.solve`, `ba.softbody.solve` and `ba.fluid.solve` also expose specialised GPU settings. Keep the requested
+simulation and output paths within the approved scope. `script_run` requires admin permission.
 
 ## Access, GPU fallback, and diagnostics
 

@@ -197,9 +197,9 @@ beforeAll(() => {
 
 afterAll(() => rmSync(temporary, { recursive: true, force: true }))
 
-test.runIf(process.env.BAKU_TEST_BIN)("pinned Baku advertises the classified tools and renders on the CPU through the verifying wrapper", async () => {
+async function pinnedClient() {
   const { base, root } = world()
-  const session = `qa-${process.pid}`
+  const session = `qa-${process.pid}-${counter}`
   const info = await resolveBinary({ optionPath: process.env.BAKU_TEST_BIN!, verify: true, packageRoot: repo, cacheRoot: base })
   expect(info.verified).toBe(true)
   const [entry, ...pinned] = serverCommand(info, { session, noOutputSchema: false })
@@ -211,6 +211,11 @@ test.runIf(process.env.BAKU_TEST_BIN)("pinned Baku advertises the classified too
     real: true,
     pinned,
   })
+  return { client, root, base, session }
+}
+
+test.runIf(process.env.BAKU_TEST_BIN)("pinned Baku advertises the classified tools and renders on the CPU through the verifying wrapper", async () => {
+  const { client, root, base, session } = await pinnedClient()
   try {
     const listed = await client.toolsList()
     // OpenCode reserves baku_status for plugin health. The CLI tool with that name reads the task board.
@@ -245,6 +250,65 @@ test.runIf(process.env.BAKU_TEST_BIN)("pinned Baku advertises the classified too
       expect(readdirSync(join(base, "outside"))).toEqual([])
       expect(readFileSync(path).equals(image)).toBe(true)
       expect((await client.ok("scene_validate", { session })).ok).toBe(true)
+    } finally {
+      await client.ok("session_shutdown", { session })
+    }
+  } finally {
+    await client.close()
+  }
+}, 120_000)
+
+test.runIf(process.env.BAKU_TEST_BIN)("the skill's rigid-body example uses advertised fields, lands on the floor and clears its cache", async () => {
+  const skill = readFileSync(join(repo, "skills", "baku", "SKILL.md"), "utf8")
+  const example = skill.match(/```json\n(\{[^\n]*"RIGIDBODY"[^\n]*\})\n```/)
+  expect(example, "missing direct bake_physics example").not.toBeNull()
+  const args = JSON.parse(example![1]!) as Record<string, unknown>
+  expect(args).toEqual({ session: "<session>", kind: "RIGIDBODY", frame_start: 1, frame_end: 60 })
+  const { client, session } = await pinnedClient()
+  try {
+    const list = (await client.request("tools/list", {})) as {
+      tools: { name: string; inputSchema: { properties: Record<string, { enum?: unknown[] }> } }[]
+    }
+    const fields = list.tools.find((t) => t.name === "bake_physics")!.inputSchema.properties
+    for (const key of Object.keys(args)) expect(Object.hasOwn(fields, key), key).toBe(true)
+    expect(fields.kind?.enum).toContain(args.kind)
+    await client.ok("session_reset", { session, fps: 24, width: 96, height: 96 })
+    try {
+      await client.ok("script_run", {
+        session,
+        code: `
+          C.scene.frame_start=1; C.scene.frame_end=60
+          bpy.ops.mesh.primitive_cube_add({size:1,location:[0,0,-0.1]})
+          C.object.name="Pad"; C.object.scale=[6,6,0.2]
+          bpy.ops.object.transform_apply({location:false,rotation:false,scale:true})
+          bpy.ops.rigidbody.object_add({type:"PASSIVE"})
+          C.object.rigid_body.collision_shape="BOX"
+          bpy.ops.mesh.primitive_uv_sphere_add({radius:0.2,location:[0,0,2]})
+          C.object.name="Ball"
+          bpy.ops.rigidbody.object_add({type:"ACTIVE"})
+          C.object.rigid_body.collision_shape="SPHERE"
+          C.view_layer.update()
+        `,
+      })
+      const baked = await client.ok("bake_physics", { ...args, session })
+      expect(baked).toMatchObject({ solver: "BULLET", count: 1, total_frames: 60, errors: [] })
+      const heights = await client.ok("script_run", {
+        session,
+        code: `
+          return [1,13,60].map(frame => {
+            C.scene.frame_set(frame)
+            C.view_layer.update()
+            return D.objects.get("Ball").matrix_world.translation[2]
+          })
+        `,
+      })
+      const [start, falling, settled] = heights.result as [number, number, number]
+      expect(start).toBeCloseTo(2)
+      expect(falling).toBeGreaterThan(0.2)
+      expect(falling).toBeLessThan(1.5)
+      expect(settled).toBeCloseTo(0.2, 2)
+      const cleared = await client.ok("bake_clear", { session, kind: args.kind })
+      expect(cleared).toMatchObject({ cleared_count: 1, remaining_baked_point_caches: 0, errors: [] })
     } finally {
       await client.ok("session_shutdown", { session })
     }
