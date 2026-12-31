@@ -22,7 +22,7 @@ describe("handlers and report", () => {
     const report = sampleReport()
     const handlers = createHandlers({
       manifest,
-      version: "0.0.10",
+      version: "0.0.11",
       hostVersion: "2.6.7",
       report: async () => report,
     })
@@ -81,6 +81,26 @@ describe("handlers and report", () => {
     expect(report.nextStep).not.toContain("undefined")
     expect(report.nextStep).not.toContain("allowUntestedHost\": true")
     expect(report.nextStep).toContain("ignored")
+  })
+
+  test("an untested host still reports actionable binary and registration failures", () => {
+    const host = { version: "2.6.6", range: "2.6.7", tested: false }
+    const missing = sampleReport({ host, server: undefined, binaryProblem: "BINARY_MISSING: No ba. Next step: Run /baku-install." })
+    expect(missing.state).toBe("not_configured")
+    expect(missing.nextStep).toBe("Run /baku-install.")
+    const invalid = sampleReport({ host, server: undefined, binaryProblem: "BINARY_UNVERIFIED: Wrong digest. Next step: Check the pin." })
+    expect(invalid.state).toBe("failed")
+    expect(invalid.nextStep).toBe("Check the pin.")
+    const absent = sampleReport({ host, server: undefined, problems: ["SERVER_NOT_REGISTERED: Node is missing. Next step: Install Node."] })
+    expect(absent.nextStep).toContain("Install Node.")
+    expect(absent.host.tested).toBe(false)
+  })
+
+  test("an unexpected auth challenge on the local server points to diagnostics", () => {
+    const report = sampleReport({ server: { status: "needs_auth" } })
+    expect(report.state).toBe("failed")
+    expect(report.nextStep).toContain("/baku-doctor")
+    expect(report.problems.join(" ")).not.toContain("sign-in")
   })
 
   test("unknown MCP tools are counted honestly and called out in the next step", async () => {
@@ -146,12 +166,12 @@ describe("handlers and report", () => {
     expect(pending.problems).toContain("the server is still connecting")
     expect(pending.nextStep).toBe("Ask again in a few seconds.")
 
-    const handlers = createHandlers({ manifest, version: "0.0.10", hostVersion: "2.6.7", report: async () => failed })
+    const handlers = createHandlers({ manifest, version: "0.0.11", hostVersion: "2.6.7", report: async () => failed })
     const statusRes = (await handlers.status!.run({}, { unguardedAgents: async () => ({ ok: true as const, agents: [] }) } as never)) as Record<string, unknown>
     expect(statusRes.state).toBe("error")
     expect(JSON.stringify(statusRes)).toContain("env: node: No such file or directory")
 
-    const pendingHandlers = createHandlers({ manifest, version: "0.0.10", hostVersion: "2.6.7", report: async () => pending })
+    const pendingHandlers = createHandlers({ manifest, version: "0.0.11", hostVersion: "2.6.7", report: async () => pending })
     const pendingRes = (await pendingHandlers.status!.run({}, { unguardedAgents: async () => ({ ok: true as const, agents: [] }) } as never)) as Record<string, unknown>
     expect(pendingRes.state).toBe("error")
     expect(pendingRes.nextStep).toBe("Ask again in a few seconds.")
@@ -166,7 +186,7 @@ describe("handlers and report", () => {
     }
     const nextStep = async (more: Partial<Parameters<typeof buildReport>[1]>) => {
       const report = buildReport(manifest, { ...facts, ...more })
-      const handlers = createHandlers({ manifest, version: "0.0.10", hostVersion: "2.6.7", report: async () => report })
+      const handlers = createHandlers({ manifest, version: "0.0.11", hostVersion: "2.6.7", report: async () => report })
       return ((await handlers.status!.run({}, { unguardedAgents: async () => ({ ok: true as const, agents: [] }) } as never)) as { nextStep: string }).nextStep
     }
     const missing = await nextStep({

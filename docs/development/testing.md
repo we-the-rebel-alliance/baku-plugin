@@ -1,5 +1,11 @@
 # Testing
 
+Set `BAKU_TEST_BIN` to the absolute path of the pinned `ba` and run `npm test` to include the native test.
+CI supplies this binary. The test verifies both executables, starts the plugin wrapper in a disposable workspace,
+checks the stateless tool list and renders a cube with CPU Cycles. A missing camera must fail cleanly and leave
+the first image intact. The test shuts down its own session. The upstream task-board `status` collides with the
+plugin health method and stays available through `ba status` on the CLI.
+
 - **Unit suite (`npm test`):** checks the presentation sidecar with `scripts/check-presentation.mjs`, then runs Vitest tests covering manifest, options, native pin parsing, binary resolution, MCP server registration/conflict adoption, handlers, commands, TUI view, redaction, brand guard, NOTICE, and repository style.
 - **Pack suite (`npm run test:pack`):** Bun tests packing the tarball, verifying contents, executable permissions on `bin/mcp.mjs`, zero runtime deps, and self-contained bundles.
 - **Host suite (`npm run test:host`):** Bun tests running inside the embedded OpenCode `2.6.7` SDK host against a synthetic `ba` double (`test/fixtures/fake-baku.mjs`), checking every declared method against `test/fixtures/live-tools.json`, the access rules, account-free setup, the skill and the commands.

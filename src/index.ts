@@ -38,7 +38,7 @@ export default Plugin.define({
         report: provider.report,
       })
       const available = provider.isAvailable()
-      // Tools and namespace stay registered so plugin-contract v0.8.3 T1.doors/T1.policies checks and
+      // Tools and namespace stay registered so plugin-contract v0.8.4 T1.doors/T1.policies checks and
       // tools.baku.status/report remain usable; the skill stays quiet until a local ba binary or adopted server exists.
       registration = await (hostRegister ?? register)(ctx, manifest, handlers, {
         localMachine: true,

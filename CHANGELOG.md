@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.11] - 2026-12-31
+
+- Keep actionable binary and registration errors visible on untested hosts. Direct unexpected authentication
+  challenges to local diagnostics. Baku has no sign-in.
+- Verify the live stateless tool list, CPU Cycles output and failed-render cleanup with Baku 0.7.5 in CI.
+  Update the plugin contract to v0.8.4.
+
 ## [0.0.10] - 2026-12-30
 
 - **Documentation unification:** aligns `README.md` to the canonical ten-section layout, moves generated capabilities and
