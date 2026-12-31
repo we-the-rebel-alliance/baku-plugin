@@ -97,17 +97,22 @@ class McpClient {
     const entry = options.wrapper ?? wrapper
     const child = spawn(process.execPath, [entry, ...serverArgs], { cwd: options.real ? options.root : options.base, env, stdio: ["pipe", "pipe", "pipe"] })
     const client = new McpClient(child, options.real === true && options.legacy !== true)
-    if (options.real && options.legacy) {
-      await client.request("initialize", {
-        protocolVersion: "2025-11-25",
-        capabilities: {},
-        clientInfo: { name: "baku-native-test", version: "0.0.0" },
-      })
-      client.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} })}\n`)
-    } else {
-      await client.request("ping", {})
+    try {
+      if (options.real && options.legacy) {
+        await client.request("initialize", {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: { name: "baku-native-test", version: "0.0.0" },
+        })
+        client.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} })}\n`)
+      } else {
+        await client.request("ping", {})
+      }
+      return client
+    } catch (error) {
+      await client.close().catch(() => undefined)
+      throw error
     }
-    return client
   }
 
   request(method: string, params?: Record<string, unknown>): Promise<unknown> {
@@ -136,7 +141,7 @@ class McpClient {
 
   async ok(name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
     const answer = await this.call(name, args)
-    expect(answer.error, `${name} returned RPC error`).toBeUndefined()
+    if (answer.error !== undefined) throw new Error(`${name} returned RPC error: ${answer.error.message}`, { cause: answer.error })
     expect(answer.result?.isError, `${name} returned an error: ${answer.result?.content?.[0]?.text ?? ""}`).not.toBe(true)
     return answer.result?.structuredContent ?? {}
   }
@@ -271,18 +276,22 @@ function unpackPackage(base: string): string {
   return entry
 }
 
+function rendererEnvironment(base: string, stateDir: string): Record<string, string | undefined> {
+  return {
+    ...process.env,
+    HOME: base,
+    XDG_CONFIG_HOME: join(base, "config"),
+    XDG_CACHE_HOME: join(base, "cache"),
+    XDG_DATA_HOME: join(base, "xdg-data"),
+    BAKU_RUNTIME_DIR: stateDir,
+    BAKU_GPU: "0",
+  }
+}
+
 function rendererSessionIds(info: Awaited<ReturnType<typeof resolveBinary>>, stateDir: string): string[] {
   const base = dirname(stateDir)
   const result = spawnSync(info.path, ["daemon", "list"], {
-    env: {
-      ...process.env,
-      HOME: base,
-      XDG_CONFIG_HOME: join(base, "config"),
-      XDG_CACHE_HOME: join(base, "cache"),
-      XDG_DATA_HOME: join(base, "xdg-data"),
-      BAKU_RUNTIME_DIR: stateDir,
-      BAKU_GPU: "0",
-    },
+    env: rendererEnvironment(base, stateDir),
     encoding: "utf8",
     timeout: 10_000,
   })
@@ -294,6 +303,119 @@ function rendererSessionIds(info: Awaited<ReturnType<typeof resolveBinary>>, sta
     expect(typeof session, `malformed ba daemon list session entry: ${JSON.stringify(entry)}`).toBe("string")
     return String(session)
   })
+}
+
+async function cleanupDedicatedRuntime(info: Awaited<ReturnType<typeof resolveBinary>>, stateDir: string): Promise<void> {
+  const base = dirname(stateDir)
+  for (const session of rendererSessionIds(info, stateDir)) {
+    const result = spawnSync(info.path, ["daemon", "stop", "--session", session], {
+      env: rendererEnvironment(base, stateDir),
+      encoding: "utf8",
+      timeout: 20_000,
+    })
+    if (result.error !== undefined) throw new Error(`could not stop session ${session}: ${result.error.message}`)
+    expect(result.status, `could not stop session ${session}: ${result.stderr || result.stdout}`).toBe(0)
+  }
+  expect(await waitForRendererSessions(info, stateDir, []), "renderer daemons before sandbox cleanup").toEqual([])
+}
+
+function writeInitializationFaultWrapper(base: string, pidFile: string): string {
+  const path = join(base, "fault-init-wrapper.mjs")
+  writeFileSync(
+    path,
+    String.raw`
+import { writeFileSync } from "node:fs"
+writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
+let buffer = ""
+process.stdin.setEncoding("utf8")
+process.stdin.on("data", (chunk) => {
+  buffer += chunk
+  let index = buffer.indexOf("\n")
+  while (index !== -1) {
+    const line = buffer.slice(0, index).trim()
+    buffer = buffer.slice(index + 1)
+    if (line !== "") {
+      const request = JSON.parse(line)
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, error: { code: -32002, message: "injected initialization failure" } }) + "\n")
+    }
+    index = buffer.indexOf("\n")
+  }
+})
+process.stdin.on("end", () => process.exit(0))
+setInterval(() => {}, 1000)
+`,
+  )
+  return path
+}
+
+function writeLostReplyWrapper(base: string, packagedWrapper: string, targetSession: string): string {
+  const path = join(base, "fault-reply-wrapper.mjs")
+  writeFileSync(
+    path,
+    String.raw`
+import { spawn } from "node:child_process"
+const args = process.argv.slice(2)
+const child = spawn(process.execPath, [${JSON.stringify(packagedWrapper)}, ...args], { stdio: ["pipe", "pipe", "pipe"] })
+child.stderr.pipe(process.stderr)
+const pending = new Set()
+let inputBuffer = ""
+process.stdin.setEncoding("utf8")
+process.stdin.on("data", (chunk) => {
+  inputBuffer += chunk
+  let index = inputBuffer.indexOf("\n")
+  while (index !== -1) {
+    const line = inputBuffer.slice(0, index).trim()
+    inputBuffer = inputBuffer.slice(index + 1)
+    if (line !== "") {
+      const request = JSON.parse(line)
+      if (request.method === "tools/call" && request.params?.name === "session_reset" && request.params?.arguments?.session === ${JSON.stringify(targetSession)}) pending.add(request.id)
+      child.stdin.write(line + "\n")
+    }
+    index = inputBuffer.indexOf("\n")
+  }
+})
+process.stdin.on("end", () => child.stdin.end())
+let outputBuffer = ""
+child.stdout.setEncoding("utf8")
+child.stdout.on("data", (chunk) => {
+  outputBuffer += chunk
+  let index = outputBuffer.indexOf("\n")
+  while (index !== -1) {
+    const line = outputBuffer.slice(0, index).trim()
+    outputBuffer = outputBuffer.slice(index + 1)
+    if (line !== "") {
+      const message = JSON.parse(line)
+      if (message.id !== undefined && pending.has(message.id)) {
+        pending.delete(message.id)
+        process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32001, message: "injected lost session_reset reply" } }) + "\n")
+      } else {
+        process.stdout.write(line + "\n")
+      }
+    }
+    index = outputBuffer.indexOf("\n")
+  }
+})
+child.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)))
+child.on("error", (error) => {
+  process.stderr.write(error.message + "\n")
+  process.exit(1)
+})
+`,
+  )
+  return path
+}
+
+async function waitForProcessExit(pid: number): Promise<boolean> {
+  const deadline = Date.now() + 2_000
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0)
+    } catch {
+      return true
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  return false
 }
 
 async function waitForRendererSessions(
@@ -569,13 +691,9 @@ test.runIf(process.env.BAKU_TEST_BIN)("unpacked packaged command keeps two dispo
       wrapper: packagedWrapper,
       pinned: argsFor(firstSession),
     })
-    const createdModernSessions: string[] = []
-    let persistedAcrossRestart = false
     try {
       await modernFirst.ok("session_reset", { session: firstSession, width: 96, height: 64, samples: 2 })
-      createdModernSessions.push(firstSession)
       await modernFirst.ok("session_reset", { session: secondSession, width: 64, height: 48, samples: 1 })
-      createdModernSessions.push(secondSession)
       expect((await modernFirst.ok("session_info", { session: firstSession })).session_id).toBe(firstSession)
       expect((await modernFirst.ok("session_info", { session: secondSession })).session_id).toBe(secondSession)
       await modernFirst.ok("script_run", {
@@ -623,13 +741,8 @@ test.runIf(process.env.BAKU_TEST_BIN)("unpacked packaged command keeps two dispo
       expect(delta.created).toContain(outputInventoryPath)
       expect(unexpectedInventory(delta.created, outputInventoryPath)).toEqual([])
       expect(readdirSync(outside)).toEqual([])
-      persistedAcrossRestart = true
     } finally {
-      try {
-        if (!persistedAcrossRestart) await shutdownModernSessions(info, stateDir, modernFirst, createdModernSessions)
-      } finally {
-        await modernFirst.close()
-      }
+      await modernFirst.close()
     }
 
     const modernRestarted = await McpClient.start({
@@ -645,14 +758,98 @@ test.runIf(process.env.BAKU_TEST_BIN)("unpacked packaged command keeps two dispo
       expect(JSON.stringify((await modernRestarted.ok("scene_inspect", { session: firstSession, type_filter: "MESH" })).objects)).toContain("SweepCube")
       expect(JSON.stringify((await modernRestarted.ok("scene_inspect", { session: secondSession, type_filter: "MESH" })).objects)).not.toContain("SweepCube")
       expect(await waitForRendererSessions(info, stateDir, [firstSession, secondSession])).toEqual([firstSession, secondSession].sort())
+      await shutdownModernSessions(info, stateDir, modernRestarted, [firstSession, secondSession])
     } finally {
-      try {
-        await shutdownModernSessions(info, stateDir, modernRestarted, [firstSession, secondSession])
-      } finally {
-        await modernRestarted.close()
-      }
+      await modernRestarted.close()
     }
   } finally {
+    await cleanupDedicatedRuntime(info, stateDir)
+    rmSync(base, { recursive: true, force: true })
+  }
+  expect(existsSync(base)).toBe(false)
+}, 180_000)
+
+test.runIf(process.env.BAKU_TEST_BIN)("restart initialization failure closes its child and outer cleanup stops retained sessions", async () => {
+  const { base, root, stateDir } = world()
+  const info = await resolveBinary({ optionPath: process.env.BAKU_TEST_BIN!, verify: true, packageRoot: repo, cacheRoot: base })
+  expect(info.verified).toBe(true)
+  const packagedWrapper = unpackPackage(base)
+  const suffix = `${process.pid}-${counter}`
+  const firstSession = `fault-a-${suffix}`
+  const secondSession = `fault-b-${suffix}`
+  const pidFile = join(base, "fault-init.pid")
+  try {
+    const retained = await McpClient.start({
+      base,
+      root,
+      real: true,
+      wrapper: packagedWrapper,
+      pinned: pinnedArgs(info, firstSession),
+    })
+    try {
+      await retained.ok("session_reset", { session: firstSession, width: 32, height: 24, samples: 1 })
+      await retained.ok("session_reset", { session: secondSession, width: 32, height: 24, samples: 1 })
+    } finally {
+      await retained.close()
+    }
+    expect(await waitForRendererSessions(info, stateDir, [firstSession, secondSession])).toEqual([firstSession, secondSession].sort())
+
+    let failure: unknown
+    try {
+      await McpClient.start({
+        base,
+        root,
+        real: true,
+        wrapper: writeInitializationFaultWrapper(base, pidFile),
+        pinned: pinnedArgs(info, secondSession),
+      })
+    } catch (error) {
+      failure = error
+    }
+    expect(failure).toMatchObject({ code: -32002, message: "injected initialization failure" })
+    const pid = Number(readFileSync(pidFile, "utf8").trim())
+    expect(await waitForProcessExit(pid), "failed initialization child exited").toBe(true)
+    expect(await waitForRendererSessions(info, stateDir, [firstSession, secondSession])).toEqual([firstSession, secondSession].sort())
+  } finally {
+    await cleanupDedicatedRuntime(info, stateDir)
+    rmSync(base, { recursive: true, force: true })
+  }
+  expect(existsSync(base)).toBe(false)
+}, 180_000)
+
+test.runIf(process.env.BAKU_TEST_BIN)("a reset whose reply is lost before tracking is still stopped by outer cleanup", async () => {
+  const { base, root, stateDir } = world()
+  const info = await resolveBinary({ optionPath: process.env.BAKU_TEST_BIN!, verify: true, packageRoot: repo, cacheRoot: base })
+  expect(info.verified).toBe(true)
+  const packagedWrapper = unpackPackage(base)
+  const suffix = `${process.pid}-${counter}`
+  const firstSession = `reply-a-${suffix}`
+  const secondSession = `reply-b-${suffix}`
+  try {
+    const client = await McpClient.start({
+      base,
+      root,
+      real: true,
+      wrapper: writeLostReplyWrapper(base, packagedWrapper, secondSession),
+      pinned: pinnedArgs(info, firstSession),
+    })
+    let failure: unknown
+    try {
+      await client.ok("session_reset", { session: firstSession, width: 32, height: 24, samples: 1 })
+      try {
+        await client.ok("session_reset", { session: secondSession, width: 32, height: 24, samples: 1 })
+      } catch (error) {
+        failure = error
+      }
+      expect(failure).toBeInstanceOf(Error)
+      expect((failure as Error).message).toContain("injected lost session_reset reply")
+      expect((failure as Error & { cause?: unknown }).cause).toMatchObject({ code: -32001, message: "injected lost session_reset reply" })
+      expect(await waitForRendererSessions(info, stateDir, [firstSession, secondSession])).toEqual([firstSession, secondSession].sort())
+    } finally {
+      await client.close()
+    }
+  } finally {
+    await cleanupDedicatedRuntime(info, stateDir)
     rmSync(base, { recursive: true, force: true })
   }
   expect(existsSync(base)).toBe(false)
