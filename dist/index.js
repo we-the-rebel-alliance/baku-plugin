@@ -7369,7 +7369,7 @@ var require_dist = __commonJS({
 // src/index.ts
 import { Plugin } from "@opencode/plugin";
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-DB4IE4PM.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-L5LIVR7G.js
 import { randomBytes } from "node:crypto";
 var SUBJECT_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device"];
 var PSEUDONYM_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device", "ip", "ref"];
@@ -7419,7 +7419,7 @@ function traceHeaders(trace) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MC5SX2TN.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-C5BCA6AI.js
 var PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g;
 var SHAPED = Object.freeze([
   // At a word start, with a key-like tail: 20 or more key characters, letters and digits.
@@ -7541,14 +7541,14 @@ function secretKinds(text3) {
   return [...new Set(secretFindings(text3).map((finding) => finding.kind))];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-Z7FSSLSW.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YDSBVU62.js
 var __defProp2 = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
     __defProp2(target, name, { get: all[name], enumerable: true });
 };
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WVKTZH6T.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2UPJXCU7.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -16173,7 +16173,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2BKPWRU4.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-X56YRRWL.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -16929,7 +16929,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-CDDJRICI.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-CNJQ3PVG.js
 import { createHash } from "node:crypto";
 function canonicalJson(value) {
   return write(value, /* @__PURE__ */ new Set());
@@ -17541,7 +17541,7 @@ function validator(name, schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7PIB7SHP.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2HYOMBZT.js
 import { createHash as createHash2 } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
 import { randomUUID } from "node:crypto";
@@ -18965,7 +18965,7 @@ function createEventLog(options) {
 }
 var SUBJECT_SET = new Set(SUBJECT_KINDS);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-A3SHAU65.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6IW6MCE7.js
 var plain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function paramSchemaOf(spec) {
   if (!plain(spec)) return void 0;
@@ -18986,7 +18986,7 @@ function paramSchemaProblems(spec, what) {
   return [];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7FXZEOGH.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-IGIPZYRA.js
 var MANIFEST_VERSION = 2;
 var OPENCODE_RANGE = "2.6.7";
 var TESTED_OPENCODE = OPENCODE_RANGE;
@@ -19036,10 +19036,10 @@ var SCOPE_KEY_KINDS = ["set", "scalar", "opaque"];
 var DETAIL_FIELDS = ["external_id", "kind", "occurred_at", "url", "thread", "actors", "labels", "hash"];
 var ACTION_EVENT_FIELDS = [...DETAIL_FIELDS, "source", "account", "reply_to", "audience", "domains"];
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7DK4STNQ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6KQAGICJ.js
 var MAX_CURSOR_LENGTH = 1024;
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-LSTLP6V5.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-LIVEREO5.js
 var URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,31}$/;
 var URL_SCHEMES_MAX = 8;
 var FORBIDDEN_URL_SCHEMES = Object.freeze([
@@ -19656,7 +19656,7 @@ function errorCodeOf(code) {
   return ERROR_CODES.includes(code) ? code : void 0;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-U6X3T5CN.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-D2G3UR3D.js
 var text2 = (max) => string2().max(max);
 var httpsUrl = string2().max(2048).refine((value) => {
   try {
@@ -19847,7 +19847,7 @@ function inlineOutputSchema(schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MPKKO6FE.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-APLWWAYC.js
 var CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 var ACCOUNT_ALIAS = /^[a-z][a-z0-9_]{0,31}$/;
 var KID = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -19899,7 +19899,7 @@ function hashProblem(value, what) {
   return typeof value === "string" && HASH.test(value) ? void 0 : `${what} is not a sha256:<64 lowercase hex digits> hash`;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZJGIC7FH.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-CABVFN7D.js
 var plain2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var METHOD_NAME = /^[a-z][a-z0-9_]*$/;
 var MCP_METHOD_NAME = /^mcp:(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,99}|\*)$/;
@@ -20836,7 +20836,7 @@ var MANIFEST_SCHEMA = {
   }
 };
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WGX4OAFP.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-OEGEIO4J.js
 import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { resolve as resolve2 } from "node:path";
@@ -21759,7 +21759,7 @@ function resolveCredential(profile, env = process.env) {
   return { ok: false, problems: [`options.accounts.${profile.alias}.credential.kind: must be "env" or "pasted"`] };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-FRTFM2XU.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4HOKUU2Q.js
 import { hostname as hostname3, userInfo } from "node:os";
 import { homedir as homedir2 } from "node:os";
 import { join } from "node:path";
@@ -22437,14 +22437,14 @@ async function applyAccess(context, request) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MVUUSDTF.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-5E4HDGAO.js
 var SEGMENT = "[A-Za-z0-9_$-]+(?:\\[\\])?";
 var PICK_PATH = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT})*$`);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KESMNLIO.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-GROS6JRZ.js
 var DAY_MINUTES = 24 * 60;
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-QJNC7R2F.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-O7LAXUZR.js
 var plain5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function shortfallOf(value) {
   if (!plain5(value)) return void 0;
@@ -22465,7 +22465,7 @@ function failure2(code, what, next, retryAfterSec) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2NLTAWD6.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6C2MUKMS.js
 var plain6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function reject(code, what, next) {
   return { ok: false, code, what, next };
@@ -22627,7 +22627,7 @@ function parseHostCostCeiling(value) {
   return { ok: true, micros: value };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YLVFRWOM.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-VQQMBJLM.js
 import { createHash as createHash3 } from "node:crypto";
 var GRANT_TYP = "plugin-contract-act+jwt";
 var GRANT_ALG = "Ed25519";
@@ -22768,7 +22768,7 @@ function canonicalScope2(scope2) {
   return out;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-L6WYZBNJ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YY7HMINI.js
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { TextDecoder as TextDecoder2 } from "node:util";
 import { verify as verifySignature } from "node:crypto";
@@ -23199,7 +23199,7 @@ async function verify(request, requireStore) {
   return { ok: true, kid, claims: verified };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6TK4NCG6.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-L2F24B7N.js
 import { execFileSync } from "node:child_process";
 import { createHash as createHash4, randomBytes as randomBytes2, randomUUID as randomUUID3 } from "node:crypto";
 import { chmodSync, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync3 } from "node:fs";
@@ -25048,12 +25048,19 @@ function attachInputProblem(target, problem) {
 function inputProblemOf(target) {
   return inputProblems.get(target);
 }
+var FRICTION_NUDGE_CODES = /* @__PURE__ */ new Set([
+  "INPUT_INVALID",
+  "SCHEMA_VIOLATION",
+  "SOURCE_UNKNOWN"
+]);
 var FRICTION_NUDGE = "If the schema or docs are unclear, you may call report_friction.";
 var FRICTION_GENERIC_NUDGE = "If the schema or docs are unclear, report the friction to the plugin's maintainers.";
 function withFrictionNudge(target, options = {}) {
-  if (target.code !== "INPUT_INVALID") return target;
-  const nudge = options.hostOffersReportFriction === true ? FRICTION_NUDGE : FRICTION_GENERIC_NUDGE;
+  if (!FRICTION_NUDGE_CODES.has(target.code)) return target;
+  const hostOffers = options.hostOffersReportFriction === true;
+  const nudge = hostOffers ? FRICTION_NUDGE : FRICTION_GENERIC_NUDGE;
   if (target.next.includes(nudge)) return target;
+  if (!hostOffers && target.next.toLowerCase().includes("plugin's maintainers")) return target;
   const trimmedNext = target.next.trimEnd();
   const separator = trimmedNext === "" ? "" : /[.!?]$/.test(trimmedNext) ? " " : ". ";
   const next = `${trimmedNext}${separator}${nudge}`;
@@ -25193,7 +25200,7 @@ async function authorizeHostExecution(provider, request) {
   return validateHostExecutionGrant(grant);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2WML7MCQ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WPYB3MRD.js
 var BUS_EVENTS = ["changed", "status", "account"];
 var BUS_STATES = ["ready", "needs_sign_in", "error"];
 var REASON_MAX2 = 160;
@@ -26215,7 +26222,7 @@ function prepare(manifest2, handlers, accounts, access, agents, telemetry, telem
     integration,
     principal,
     hostTools,
-    consecutiveInputInvalid: /* @__PURE__ */ new Map(),
+    consecutiveFrictionRefusals: /* @__PURE__ */ new Map(),
     freshAsks: /* @__PURE__ */ new Set(),
     freshAskScopes: /* @__PURE__ */ new Map(),
     grantedCalls: /* @__PURE__ */ new Set(),
@@ -26234,7 +26241,7 @@ function releaseFreshAskScope(environment, key) {
   if (count2 <= 1) environment.freshAskScopes.delete(key);
   else environment.freshAskScopes.set(key, count2 - 1);
 }
-var INPUT_INVALID_TRACK_LIMIT = 1e3;
+var FRICTION_TRACK_LIMIT = 1e3;
 async function hostOffersTool(environment, tool) {
   if (environment.hostTools === void 0) return false;
   try {
@@ -26251,16 +26258,17 @@ async function hostOffersTool(environment, tool) {
 async function recordCallOutcome(environment, sessionID, method, failure4) {
   if (sessionID === "" || sessionID === "unknown") return failure4;
   const key = `${sessionID}\0${method}`;
-  if (failure4 === void 0 || failure4.code !== "INPUT_INVALID") {
-    environment.consecutiveInputInvalid.delete(key);
+  if (failure4 === void 0 || !FRICTION_NUDGE_CODES.has(failure4.code)) {
+    environment.consecutiveFrictionRefusals.delete(key);
     return failure4;
   }
-  const next = (environment.consecutiveInputInvalid.get(key) ?? 0) + 1;
-  if (!environment.consecutiveInputInvalid.has(key) && environment.consecutiveInputInvalid.size >= INPUT_INVALID_TRACK_LIMIT) {
-    const oldest = environment.consecutiveInputInvalid.keys().next().value;
-    if (oldest !== void 0) environment.consecutiveInputInvalid.delete(oldest);
+  const previous = environment.consecutiveFrictionRefusals.get(key);
+  const next = previous !== void 0 && previous.code === failure4.code ? previous.count + 1 : 1;
+  if (!environment.consecutiveFrictionRefusals.has(key) && environment.consecutiveFrictionRefusals.size >= FRICTION_TRACK_LIMIT) {
+    const oldest = environment.consecutiveFrictionRefusals.keys().next().value;
+    if (oldest !== void 0) environment.consecutiveFrictionRefusals.delete(oldest);
   }
-  environment.consecutiveInputInvalid.set(key, next);
+  environment.consecutiveFrictionRefusals.set(key, { code: failure4.code, count: next });
   if (next < 2) return failure4;
   return withFrictionNudge(failure4, { hostOffersReportFriction: await hostOffersTool(environment, "report_friction") });
 }
@@ -28959,7 +28967,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 // src/version.ts
-var VERSION = "0.0.10";
+var VERSION = "0.0.11";
 
 // src/provider/native.ts
 var HEX64 = /^[a-f0-9]{64}$/;
@@ -29623,7 +29631,9 @@ function buildReport(manifest2, facts) {
   const conflict = facts.source?.type === "conflict";
   const binaryState = facts.binaryProblem ? /^BINARY_MISSING|^UNSUPPORTED_PLATFORM/.test(facts.binaryProblem) ? "not_configured" : "failed" : void 0;
   const hostOutside = facts.host.version === null || !hostInRange(facts.host.version);
-  const state = conflict ? "conflict" : hostOutside && facts.server === void 0 ? "host_untested" : binaryState ?? (facts.server ? STATE_OF[facts.server.status] : "not_configured");
+  const registrationFailed = facts.problems?.some((problem) => problem.startsWith("SERVER_NOT_REGISTERED:"));
+  const fallback = hostOutside && !registrationFailed ? "host_untested" : "not_configured";
+  const state = conflict ? "conflict" : binaryState ?? (facts.server ? STATE_OF[facts.server.status] : fallback);
   const listed = facts.tools ?? [];
   const known = new Set(classifiedNames(manifest2));
   const unknown2 = listed.filter((tool) => !known.has(tool));
@@ -29642,7 +29652,7 @@ function buildReport(manifest2, facts) {
   } else if (facts.server?.status === "disabled") {
     serverProblems.push(`the ${SERVER_NAME} MCP server is disabled`);
   } else if (facts.server?.status === "needs_auth") {
-    serverProblems.push("Baku needs a sign-in.");
+    serverProblems.push("SERVER_NOT_REGISTERED: The local Baku server unexpectedly requested authentication. Next step: Check the baku MCP entry with /baku-doctor.");
   }
   const status = {
     version: VERSION,

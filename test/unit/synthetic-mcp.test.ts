@@ -4,7 +4,8 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, re
 import { tmpdir } from "node:os"
 import { join, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
-import { readLiveStatus } from "../../src/provider/binary.js"
+import { readLiveStatus, resolveBinary } from "../../src/provider/binary.js"
+import { serverCommand } from "../../src/provider/server.js"
 
 const repo = fileURLToPath(new URL("../../", import.meta.url))
 const wrapper = join(repo, "bin", "mcp.mjs")
@@ -33,13 +34,15 @@ interface ToolAnswer {
 
 class McpClient {
   private readonly child: ChildProcessWithoutNullStreams
+  private readonly stateless: boolean
   private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (reason: RpcError) => void }>()
   private nextId = 1
   private buffer = ""
   private stderr = ""
 
-  private constructor(child: ChildProcessWithoutNullStreams) {
+  private constructor(child: ChildProcessWithoutNullStreams, stateless = false) {
     this.child = child
+    this.stateless = stateless
     child.stdout.setEncoding("utf8")
     child.stderr.setEncoding("utf8")
     child.stderr.on("data", (chunk: string) => {
@@ -71,25 +74,28 @@ class McpClient {
     })
   }
 
-  static async start(options: { readonly base: string; readonly root: string; readonly session?: string; readonly pinned?: string[] }): Promise<McpClient> {
+  static async start(options: { readonly base: string; readonly root: string; readonly session?: string; readonly pinned?: string[]; readonly real?: boolean }): Promise<McpClient> {
     const stateDir = join(options.base, "state")
     mkdirSync(stateDir, { recursive: true })
     writeFileSync(join(stateDir, "control.json"), JSON.stringify({ root: options.root }))
     const env = {
-      ...process.env,
-      BAKU_FAKE_STATE_DIR: stateDir,
-      BAKU_FAKE_ROOT: options.root,
+      ...(options.real
+        ? { PATH: process.env.PATH, HOME: options.base, BAKU_GPU: "0", BAKU_RUNTIME_DIR: stateDir, XDG_CONFIG_HOME: join(options.base, "config"), XDG_CACHE_HOME: join(options.base, "cache") }
+        : { ...process.env, BAKU_FAKE_STATE_DIR: stateDir, BAKU_FAKE_ROOT: options.root }),
       XDG_DATA_HOME: join(options.base, "xdg-data"),
     }
     const serverArgs = options.pinned ?? [fake, "mcp", "--session", options.session ?? "main"]
-    const child = spawn(process.execPath, [wrapper, ...serverArgs], { cwd: options.base, env, stdio: ["pipe", "pipe", "pipe"] })
-    const client = new McpClient(child)
+    const child = spawn(process.execPath, [wrapper, ...serverArgs], { cwd: options.real ? options.root : options.base, env, stdio: ["pipe", "pipe", "pipe"] })
+    const client = new McpClient(child, options.real)
     await client.request("ping", {})
     return client
   }
 
   request(method: string, params?: Record<string, unknown>): Promise<unknown> {
     const id = this.nextId++
+    if (this.stateless) {
+      params = { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} } }
+    }
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject })
       this.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, ...(params === undefined ? {} : { params }) })}\n`)
@@ -190,6 +196,62 @@ beforeAll(() => {
 })
 
 afterAll(() => rmSync(temporary, { recursive: true, force: true }))
+
+test.runIf(process.env.BAKU_TEST_BIN)("pinned Baku advertises the classified tools and renders on the CPU through the verifying wrapper", async () => {
+  const { base, root } = world()
+  const session = `qa-${process.pid}`
+  const info = await resolveBinary({ optionPath: process.env.BAKU_TEST_BIN!, verify: true, packageRoot: repo, cacheRoot: base })
+  expect(info.verified).toBe(true)
+  const [entry, ...pinned] = serverCommand(info, { session, noOutputSchema: false })
+  expect(entry).toBe(wrapper)
+  expect(pinned.slice(-3)).toEqual(["mcp", "--session", session])
+  const client = await McpClient.start({
+    base,
+    root,
+    real: true,
+    pinned,
+  })
+  try {
+    const listed = await client.toolsList()
+    // OpenCode reserves baku_status for plugin health. The CLI tool with that name reads the task board.
+    expect(listed.filter((entry) => entry.name === "status")).toEqual([{ name: "status", readOnlyHint: true }])
+    const exposed = listed.filter((entry) => entry.name !== "status")
+    expect(exposed.map((entry) => `mcp:${entry.name}`).sort()).toEqual(Object.keys(pkg.capabilities.methods).filter((key) => key.startsWith("mcp:")).sort())
+    await client.ok("session_reset", { session, width: 96, height: 96 })
+    try {
+      await client.ok("script_run", {
+        session,
+        code: `
+          bpy.ops.mesh.primitive_cube_add({size:2})
+          bpy.ops.object.light_add({type:"POINT",location:[2,-3,4]})
+          C.object.data.energy=750
+          bpy.ops.object.camera_add({location:[4,-5,3]})
+          C.object.rotation_euler=Vector([0,0,0]).sub(C.object.location).to_track_quat("-Z","Y").to_euler()
+          C.scene.camera=C.object
+          C.scene.render.engine="CYCLES"
+          C.scene.cycles.device="CPU"
+        `,
+      })
+      const options = { session, width: 96, height: 96, engine: "CYCLES", device: "CPU", samples: 2, attach: "none" }
+      const path = join(root, "frame.png")
+      const frame = await client.ok("render_frame", { ...options, path })
+      expect(frame).toMatchObject({ path, device: "CPU", engine: "CYCLES", width: 96, height: 96, stats: { is_blank: false } })
+      const image = readFileSync(path)
+      expect(image.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a")
+      expect(image.length).toBe(frame.bytes)
+      const failed = join(root, "failed.png")
+      await client.failed("render_frame", { ...options, camera: "NoSuchCamera", path: failed }, "NOT_FOUND")
+      expect(existsSync(failed)).toBe(false)
+      expect(readdirSync(join(base, "outside"))).toEqual([])
+      expect(readFileSync(path).equals(image)).toBe(true)
+      expect((await client.ok("scene_validate", { session })).ok).toBe(true)
+    } finally {
+      await client.ok("session_shutdown", { session })
+    }
+  } finally {
+    await client.close()
+  }
+}, 120_000)
 
 describe("synthetic Baku MCP through bin/mcp.mjs", () => {
   test("tool catalogue matches the manifest and classifies read, modifying and local export tools", async () => {

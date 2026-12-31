@@ -21,7 +21,7 @@ Configure options under `baku-plugin` in `opencode.json`.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/baku-plugin#v0.0.10",
+      "package": "github:we-the-rebel-alliance/baku-plugin#v0.0.11",
       "options": {
         "access": "all",
         "session": "main"

@@ -51,11 +51,9 @@ export function buildReport(manifest: Manifest, facts: ReportFacts): Report {
       : "failed"
     : undefined
   const hostOutside = facts.host.version === null || !hostInRange(facts.host.version)
-  const state: State = conflict
-    ? "conflict"
-    : hostOutside && facts.server === undefined
-      ? "host_untested"
-      : binaryState ?? (facts.server ? STATE_OF[facts.server.status] : "not_configured")
+  const registrationFailed = facts.problems?.some((problem) => problem.startsWith("SERVER_NOT_REGISTERED:"))
+  const fallback = hostOutside && !registrationFailed ? "host_untested" : "not_configured"
+  const state: State = conflict ? "conflict" : binaryState ?? (facts.server ? STATE_OF[facts.server.status] : fallback)
 
   const listed = facts.tools ?? []
   const known = new Set(classifiedNames(manifest))
@@ -75,7 +73,7 @@ export function buildReport(manifest: Manifest, facts: ReportFacts): Report {
   } else if (facts.server?.status === "disabled") {
     serverProblems.push(`the ${SERVER_NAME} MCP server is disabled`)
   } else if (facts.server?.status === "needs_auth") {
-    serverProblems.push("Baku needs a sign-in.")
+    serverProblems.push("SERVER_NOT_REGISTERED: The local Baku server unexpectedly requested authentication. Next step: Check the baku MCP entry with /baku-doctor.")
   }
 
   const status: Omit<Report, "nextStep"> = {
