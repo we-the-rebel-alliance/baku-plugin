@@ -79,7 +79,7 @@ jobs:
         run: chmod +x bin/mcp.mjs
       - run: npm run test:pack
       - run: npm run test:host
-      - name: Verify the pinned Baku archive and exercise CPU rendering through MCP
+      - name: Verify the pinned Baku archive and test CPU rendering and rigid bodies through MCP
         run: |
           set -euo pipefail
           dir="$(mktemp -d)"

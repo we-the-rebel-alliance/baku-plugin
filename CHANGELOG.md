@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.12] - 2026-12-31
+
+- Correct the skill and guides for the input schemas that Baku 0.7.5 lists over MCP. Show how to bake rigid bodies
+  directly and when to use the full Psychoscript commands for solver, render and image options.
+- Exercise the shipped rigid-body example through the verified MCP wrapper. Check the motion of a falling sphere,
+  its final height on the floor and cache removal with the CPU Bullet solver.
+
 ## [0.0.11] - 2026-12-31
 
 - Keep actionable binary and registration errors visible on untested hosts. Direct unexpected authentication
