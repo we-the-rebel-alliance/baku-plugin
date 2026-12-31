@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process"
+import { execFileSync, spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, relative, sep } from "node:path"
+import { dirname, join, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
+import { inflateSync } from "node:zlib"
 import { readLiveStatus, resolveBinary } from "../../src/provider/binary.js"
 import { serverCommand } from "../../src/provider/server.js"
 
@@ -74,7 +75,15 @@ class McpClient {
     })
   }
 
-  static async start(options: { readonly base: string; readonly root: string; readonly session?: string; readonly pinned?: string[]; readonly real?: boolean }): Promise<McpClient> {
+  static async start(options: {
+    readonly base: string
+    readonly root: string
+    readonly session?: string
+    readonly pinned?: string[]
+    readonly real?: boolean
+    readonly legacy?: boolean
+    readonly wrapper?: string
+  }): Promise<McpClient> {
     const stateDir = join(options.base, "state")
     mkdirSync(stateDir, { recursive: true })
     writeFileSync(join(stateDir, "control.json"), JSON.stringify({ root: options.root }))
@@ -85,9 +94,19 @@ class McpClient {
       XDG_DATA_HOME: join(options.base, "xdg-data"),
     }
     const serverArgs = options.pinned ?? [fake, "mcp", "--session", options.session ?? "main"]
-    const child = spawn(process.execPath, [wrapper, ...serverArgs], { cwd: options.real ? options.root : options.base, env, stdio: ["pipe", "pipe", "pipe"] })
-    const client = new McpClient(child, options.real)
-    await client.request("ping", {})
+    const entry = options.wrapper ?? wrapper
+    const child = spawn(process.execPath, [entry, ...serverArgs], { cwd: options.real ? options.root : options.base, env, stdio: ["pipe", "pipe", "pipe"] })
+    const client = new McpClient(child, options.real === true && options.legacy !== true)
+    if (options.real && options.legacy) {
+      await client.request("initialize", {
+        protocolVersion: "2025-11-25",
+        capabilities: {},
+        clientInfo: { name: "baku-native-test", version: "0.0.0" },
+      })
+      client.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} })}\n`)
+    } else {
+      await client.request("ping", {})
+    }
     return client
   }
 
@@ -197,21 +216,136 @@ beforeAll(() => {
 
 afterAll(() => rmSync(temporary, { recursive: true, force: true }))
 
+function pinnedArgs(info: Awaited<ReturnType<typeof resolveBinary>>, session: string): string[] {
+  const [entry, ...pinned] = serverCommand(info, { session, noOutputSchema: false })
+  expect(entry).toBe(wrapper)
+  expect(pinned.slice(-3)).toEqual(["mcp", "--session", session])
+  return pinned
+}
+
 async function pinnedClient() {
   const { base, root } = world()
   const session = `qa-${process.pid}-${counter}`
   const info = await resolveBinary({ optionPath: process.env.BAKU_TEST_BIN!, verify: true, packageRoot: repo, cacheRoot: base })
   expect(info.verified).toBe(true)
-  const [entry, ...pinned] = serverCommand(info, { session, noOutputSchema: false })
-  expect(entry).toBe(wrapper)
-  expect(pinned.slice(-3)).toEqual(["mcp", "--session", session])
+  const pinned = pinnedArgs(info, session)
   const client = await McpClient.start({
     base,
     root,
     real: true,
     pinned,
   })
-  return { client, root, base, session }
+  return { client, root, base, session, info }
+}
+
+function unpackPackage(base: string): string {
+  const output = execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", base], {
+    cwd: repo,
+    encoding: "utf8",
+    env: { ...process.env, npm_config_cache: join(base, "npm-cache"), npm_config_audit: "false", npm_config_fund: "false" },
+  })
+  const tarball = join(base, output.trim().split("\n").at(-1)!)
+  const unpacked = join(base, "unpacked")
+  mkdirSync(unpacked, { recursive: true })
+  execFileSync("tar", ["-xzf", tarball, "-C", unpacked])
+  const entry = join(unpacked, "package", "bin", "mcp.mjs")
+  chmodSync(entry, 0o755)
+  expect(existsSync(entry)).toBe(true)
+  return entry
+}
+
+function rendererSessionIds(info: Awaited<ReturnType<typeof resolveBinary>>, stateDir: string): string[] {
+  const base = dirname(stateDir)
+  const result = spawnSync(info.path, ["daemon", "list"], {
+    env: {
+      ...process.env,
+      HOME: base,
+      XDG_CONFIG_HOME: join(base, "config"),
+      XDG_CACHE_HOME: join(base, "cache"),
+      XDG_DATA_HOME: join(base, "xdg-data"),
+      BAKU_RUNTIME_DIR: stateDir,
+      BAKU_GPU: "0",
+    },
+    encoding: "utf8",
+    timeout: 10_000,
+  })
+  expect(result.status, result.stderr).toBe(0)
+  const parsed = JSON.parse(result.stdout) as { sessions?: unknown }
+  expect(Array.isArray(parsed.sessions), `malformed ba daemon list output: ${result.stdout}`).toBe(true)
+  return (parsed.sessions as unknown[]).map((entry) => {
+    const session = typeof entry === "object" && entry !== null ? (entry as { session_id?: unknown }).session_id : undefined
+    expect(typeof session, `malformed ba daemon list session entry: ${JSON.stringify(entry)}`).toBe("string")
+    return String(session)
+  })
+}
+
+async function waitForRendererSessions(
+  info: Awaited<ReturnType<typeof resolveBinary>>,
+  stateDir: string,
+  expected: readonly string[],
+): Promise<string[]> {
+  const want = [...expected].sort()
+  const deadline = Date.now() + 5_000
+  let seen: string[] = []
+  while (Date.now() < deadline) {
+    seen = rendererSessionIds(info, stateDir).sort()
+    if (JSON.stringify(seen) === JSON.stringify(want)) return seen
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  expect(seen).toEqual(want)
+  return seen
+}
+
+function crc32(bytes: Buffer): number {
+  let crc = 0xffffffff
+  for (const byte of bytes) {
+    crc ^= byte
+    for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+function decodePng(input: Buffer): { format: "PNG"; width: number; height: number; bitDepth: number; colorType: number; bytes: number } {
+  expect(input.subarray(0, 8).toString("hex"), "PNG signature").toBe("89504e470d0a1a0a")
+  let offset = 8
+  let width = 0
+  let height = 0
+  let bitDepth = 0
+  let colorType = 0
+  const types: string[] = []
+  const idat: Buffer[] = []
+  while (offset + 12 <= input.length) {
+    const length = input.readUInt32BE(offset)
+    const type = input.subarray(offset + 4, offset + 8).toString("ascii")
+    const start = offset + 8
+    const end = start + length
+    expect(end + 4, `truncated ${type} chunk`).toBeLessThanOrEqual(input.length)
+    const data = input.subarray(start, end)
+    expect(crc32(input.subarray(offset + 4, end)), `${type} CRC`).toBe(input.readUInt32BE(end))
+    types.push(type)
+    if (type === "IHDR") {
+      expect(length).toBe(13)
+      width = data.readUInt32BE(0)
+      height = data.readUInt32BE(4)
+      bitDepth = data[8]!
+      colorType = data[9]!
+      expect(data[10]).toBe(0)
+      expect(data[11]).toBe(0)
+      expect(data[12]).toBe(0)
+    } else if (type === "IDAT") {
+      idat.push(data)
+    }
+    offset = end + 4
+    if (type === "IEND") break
+  }
+  expect(types[0]).toBe("IHDR")
+  expect(types.at(-1)).toBe("IEND")
+  expect(idat.length).toBeGreaterThan(0)
+  const channels = ({ 0: 1, 2: 3, 4: 2, 6: 4 } as Record<number, number>)[colorType]
+  expect(channels, `PNG colour type ${colorType}`).toBeDefined()
+  const rowBytes = Math.ceil((width * channels! * bitDepth) / 8)
+  expect(inflateSync(Buffer.concat(idat)).length).toBe(height * (1 + rowBytes))
+  return { format: "PNG", width, height, bitDepth, colorType, bytes: input.length }
 }
 
 test.runIf(process.env.BAKU_TEST_BIN)("pinned Baku advertises the classified tools and renders on the CPU through the verifying wrapper", async () => {
@@ -316,6 +450,131 @@ test.runIf(process.env.BAKU_TEST_BIN)("the skill's rigid-body example uses adver
     await client.close()
   }
 }, 120_000)
+
+test.runIf(process.env.BAKU_TEST_BIN)("unpacked packaged command keeps two disposable sessions across a restart, renders a tiny fixture in place, and cleans up", async () => {
+  const { base, root, stateDir, outside } = world()
+  const info = await resolveBinary({ optionPath: process.env.BAKU_TEST_BIN!, verify: true, packageRoot: repo, cacheRoot: base })
+  expect(info.verified).toBe(true)
+  const packagedWrapper = unpackPackage(base)
+  expect(packagedWrapper.startsWith(base)).toBe(true)
+  const suffix = `${process.pid}-${counter}`
+  const firstSession = `pack-a-${suffix}`
+  const secondSession = `pack-b-${suffix}`
+  const argsFor = (session: string) => pinnedArgs(info, session)
+
+  try {
+    const legacyFirst = await McpClient.start({
+      base,
+      root,
+      real: true,
+      legacy: true,
+      wrapper: packagedWrapper,
+      pinned: argsFor(firstSession),
+    })
+    try {
+      await legacyFirst.ok("session_reset", { width: 32, height: 24, samples: 1 })
+      expect((await legacyFirst.ok("session_info", {})).session_id).toBe(firstSession)
+      expect(await waitForRendererSessions(info, stateDir, [firstSession])).toEqual([firstSession])
+      await legacyFirst.ok("session_shutdown", {})
+      expect(await waitForRendererSessions(info, stateDir, [])).toEqual([])
+    } finally {
+      await legacyFirst.close()
+    }
+
+    const legacyRestarted = await McpClient.start({
+      base,
+      root,
+      real: true,
+      legacy: true,
+      wrapper: packagedWrapper,
+      pinned: argsFor(secondSession),
+    })
+    try {
+      await legacyRestarted.ok("session_reset", { width: 32, height: 24, samples: 1 })
+      expect((await legacyRestarted.ok("session_info", {})).session_id).toBe(secondSession)
+      expect(await waitForRendererSessions(info, stateDir, [secondSession])).toEqual([secondSession])
+      await legacyRestarted.ok("session_shutdown", {})
+      expect(await waitForRendererSessions(info, stateDir, [])).toEqual([])
+    } finally {
+      await legacyRestarted.close()
+    }
+
+    const modernFirst = await McpClient.start({
+      base,
+      root,
+      real: true,
+      wrapper: packagedWrapper,
+      pinned: argsFor(firstSession),
+    })
+    try {
+      await modernFirst.ok("session_reset", { session: firstSession, width: 96, height: 64, samples: 2 })
+      await modernFirst.ok("session_reset", { session: secondSession, width: 64, height: 48, samples: 1 })
+      expect((await modernFirst.ok("session_info", { session: firstSession })).session_id).toBe(firstSession)
+      expect((await modernFirst.ok("session_info", { session: secondSession })).session_id).toBe(secondSession)
+      await modernFirst.ok("script_run", {
+        session: firstSession,
+        code: `
+          bpy.ops.mesh.primitive_cube_add({size:2})
+          C.object.name="SweepCube"
+          bpy.ops.object.light_add({type:"POINT",location:[2,-3,4]})
+          C.object.data.energy=750
+          bpy.ops.object.camera_add({location:[4,-5,3]})
+          C.object.rotation_euler=Vector([0,0,0]).sub(C.object.location).to_track_quat("-Z","Y").to_euler()
+          C.scene.camera=C.object
+          C.scene.render.engine="CYCLES"
+          C.scene.cycles.device="CPU"
+        `,
+      })
+      const beforeInventory = Object.keys(filesUnder(root)).sort()
+      const outsideBefore = readdirSync(outside)
+      const output = join(root, "renders", "tiny.png")
+      const frame = await modernFirst.ok("render_frame", {
+        session: firstSession,
+        path: output,
+        width: 96,
+        height: 64,
+        file_format: "PNG",
+        engine: "CYCLES",
+        device: "CPU",
+        samples: 2,
+        attach: "none",
+      })
+      expect(frame).toMatchObject({ path: output, width: 96, height: 64, file_format: "PNG", device: "CPU", engine: "CYCLES" })
+      const bytes = readFileSync(output)
+      expect(decodePng(bytes)).toMatchObject({ format: "PNG", width: 96, height: 64 })
+      expect(bytes.length).toBe(frame.bytes)
+      const afterInventory = Object.keys(filesUnder(root)).sort()
+      expect(afterInventory).toEqual([...beforeInventory, "renders/tiny.png"].sort())
+      expect(readdirSync(outside)).toEqual(outsideBefore)
+      expect(readdirSync(outside)).toEqual([])
+    } finally {
+      await modernFirst.close()
+    }
+
+    const modernRestarted = await McpClient.start({
+      base,
+      root,
+      real: true,
+      wrapper: packagedWrapper,
+      pinned: argsFor(secondSession),
+    })
+    try {
+      expect((await modernRestarted.ok("session_info", { session: firstSession })).session_id).toBe(firstSession)
+      expect((await modernRestarted.ok("session_info", { session: secondSession })).session_id).toBe(secondSession)
+      expect(JSON.stringify((await modernRestarted.ok("scene_inspect", { session: firstSession, type_filter: "MESH" })).objects)).toContain("SweepCube")
+      expect(JSON.stringify((await modernRestarted.ok("scene_inspect", { session: secondSession, type_filter: "MESH" })).objects)).not.toContain("SweepCube")
+      expect(await waitForRendererSessions(info, stateDir, [firstSession, secondSession])).toEqual([firstSession, secondSession].sort())
+      await modernRestarted.ok("session_shutdown", { session: firstSession })
+      await modernRestarted.ok("session_shutdown", { session: secondSession })
+      expect(await waitForRendererSessions(info, stateDir, [])).toEqual([])
+    } finally {
+      await modernRestarted.close()
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+  expect(existsSync(base)).toBe(false)
+}, 180_000)
 
 describe("synthetic Baku MCP through bin/mcp.mjs", () => {
   test("tool catalogue matches the manifest and classifies read, modifying and local export tools", async () => {
