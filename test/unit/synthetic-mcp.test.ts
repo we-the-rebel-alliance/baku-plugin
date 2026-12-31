@@ -209,6 +209,23 @@ function filesUnder(base: string): Record<string, string> {
   return found
 }
 
+const RUNTIME_INVENTORY_PREFIXES = ["state/", "config/", "cache/", "xdg-data/"] as const
+
+function inventoryDelta(before: readonly string[], after: readonly string[]): { created: string[]; removed: string[] } {
+  const prior = new Set(before)
+  const current = new Set(after)
+  return {
+    created: after.filter((path) => !prior.has(path)).sort(),
+    removed: before.filter((path) => !current.has(path)).sort(),
+  }
+}
+
+function unexpectedInventory(created: readonly string[], expectedOutput: string): string[] {
+  return created
+    .filter((path) => path !== expectedOutput && !RUNTIME_INVENTORY_PREFIXES.some((prefix) => path.startsWith(prefix)))
+    .sort()
+}
+
 beforeAll(() => {
   chmodSync(wrapper, 0o755)
   chmodSync(fake, 0o755)
@@ -344,8 +361,46 @@ function decodePng(input: Buffer): { format: "PNG"; width: number; height: numbe
   const channels = ({ 0: 1, 2: 3, 4: 2, 6: 4 } as Record<number, number>)[colorType]
   expect(channels, `PNG colour type ${colorType}`).toBeDefined()
   const rowBytes = Math.ceil((width * channels! * bitDepth) / 8)
-  expect(inflateSync(Buffer.concat(idat)).length).toBe(height * (1 + rowBytes))
+  const raw = inflateSync(Buffer.concat(idat))
+  expect(raw.length).toBe(height * (1 + rowBytes))
+  for (let row = 0; row < height; row++) {
+    const filter = raw[row * (1 + rowBytes)]!
+    expect(filter, `PNG row ${row} filter`).toBeGreaterThanOrEqual(0)
+    expect(filter, `PNG row ${row} filter`).toBeLessThanOrEqual(4)
+  }
   return { format: "PNG", width, height, bitDepth, colorType, bytes: input.length }
+}
+
+async function shutdownModernSessions(
+  info: Awaited<ReturnType<typeof resolveBinary>>,
+  stateDir: string,
+  client: McpClient,
+  sessions: readonly string[],
+): Promise<void> {
+  const failures: string[] = []
+  for (const session of sessions) {
+    try {
+      await client.ok("session_shutdown", { session })
+    } catch (error) {
+      failures.push(`${session}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  expect(failures, "session shutdown failures").toEqual([])
+  expect(await waitForRendererSessions(info, stateDir, []), "renderer daemons after session shutdown").toEqual([])
+}
+
+async function shutdownLegacySession(
+  info: Awaited<ReturnType<typeof resolveBinary>>,
+  stateDir: string,
+  client: McpClient,
+  session: string,
+  created: boolean,
+): Promise<void> {
+  if (created) {
+    const shutdown = await client.ok("session_shutdown", {})
+    expect(shutdown.session_id ?? shutdown.session).toBe(session)
+  }
+  expect(await waitForRendererSessions(info, stateDir, []), "renderer daemons after legacy shutdown").toEqual([])
 }
 
 test.runIf(process.env.BAKU_TEST_BIN)("pinned Baku advertises the classified tools and renders on the CPU through the verifying wrapper", async () => {
@@ -471,14 +526,18 @@ test.runIf(process.env.BAKU_TEST_BIN)("unpacked packaged command keeps two dispo
       wrapper: packagedWrapper,
       pinned: argsFor(firstSession),
     })
+    let legacyFirstCreated = false
     try {
       await legacyFirst.ok("session_reset", { width: 32, height: 24, samples: 1 })
+      legacyFirstCreated = true
       expect((await legacyFirst.ok("session_info", {})).session_id).toBe(firstSession)
       expect(await waitForRendererSessions(info, stateDir, [firstSession])).toEqual([firstSession])
-      await legacyFirst.ok("session_shutdown", {})
-      expect(await waitForRendererSessions(info, stateDir, [])).toEqual([])
     } finally {
-      await legacyFirst.close()
+      try {
+        await shutdownLegacySession(info, stateDir, legacyFirst, firstSession, legacyFirstCreated)
+      } finally {
+        await legacyFirst.close()
+      }
     }
 
     const legacyRestarted = await McpClient.start({
@@ -489,14 +548,18 @@ test.runIf(process.env.BAKU_TEST_BIN)("unpacked packaged command keeps two dispo
       wrapper: packagedWrapper,
       pinned: argsFor(secondSession),
     })
+    let legacyRestartedCreated = false
     try {
       await legacyRestarted.ok("session_reset", { width: 32, height: 24, samples: 1 })
+      legacyRestartedCreated = true
       expect((await legacyRestarted.ok("session_info", {})).session_id).toBe(secondSession)
       expect(await waitForRendererSessions(info, stateDir, [secondSession])).toEqual([secondSession])
-      await legacyRestarted.ok("session_shutdown", {})
-      expect(await waitForRendererSessions(info, stateDir, [])).toEqual([])
     } finally {
-      await legacyRestarted.close()
+      try {
+        await shutdownLegacySession(info, stateDir, legacyRestarted, secondSession, legacyRestartedCreated)
+      } finally {
+        await legacyRestarted.close()
+      }
     }
 
     const modernFirst = await McpClient.start({
@@ -506,9 +569,13 @@ test.runIf(process.env.BAKU_TEST_BIN)("unpacked packaged command keeps two dispo
       wrapper: packagedWrapper,
       pinned: argsFor(firstSession),
     })
+    const createdModernSessions: string[] = []
+    let persistedAcrossRestart = false
     try {
       await modernFirst.ok("session_reset", { session: firstSession, width: 96, height: 64, samples: 2 })
+      createdModernSessions.push(firstSession)
       await modernFirst.ok("session_reset", { session: secondSession, width: 64, height: 48, samples: 1 })
+      createdModernSessions.push(secondSession)
       expect((await modernFirst.ok("session_info", { session: firstSession })).session_id).toBe(firstSession)
       expect((await modernFirst.ok("session_info", { session: secondSession })).session_id).toBe(secondSession)
       await modernFirst.ok("script_run", {
@@ -525,9 +592,9 @@ test.runIf(process.env.BAKU_TEST_BIN)("unpacked packaged command keeps two dispo
           C.scene.cycles.device="CPU"
         `,
       })
-      const beforeInventory = Object.keys(filesUnder(root)).sort()
-      const outsideBefore = readdirSync(outside)
+      const beforeInventory = Object.keys(filesUnder(base)).sort()
       const output = join(root, "renders", "tiny.png")
+      const outputInventoryPath = relative(base, output).split(sep).join("/")
       const frame = await modernFirst.ok("render_frame", {
         session: firstSession,
         path: output,
@@ -539,16 +606,30 @@ test.runIf(process.env.BAKU_TEST_BIN)("unpacked packaged command keeps two dispo
         samples: 2,
         attach: "none",
       })
-      expect(frame).toMatchObject({ path: output, width: 96, height: 64, file_format: "PNG", device: "CPU", engine: "CYCLES" })
+      expect(frame).toMatchObject({
+        path: output,
+        width: 96,
+        height: 64,
+        file_format: "PNG",
+        device: "CPU",
+        engine: "CYCLES",
+        stats: { is_blank: false },
+      })
       const bytes = readFileSync(output)
       expect(decodePng(bytes)).toMatchObject({ format: "PNG", width: 96, height: 64 })
       expect(bytes.length).toBe(frame.bytes)
-      const afterInventory = Object.keys(filesUnder(root)).sort()
-      expect(afterInventory).toEqual([...beforeInventory, "renders/tiny.png"].sort())
-      expect(readdirSync(outside)).toEqual(outsideBefore)
+      const delta = inventoryDelta(beforeInventory, Object.keys(filesUnder(base)).sort())
+      expect(delta.removed).toEqual([])
+      expect(delta.created).toContain(outputInventoryPath)
+      expect(unexpectedInventory(delta.created, outputInventoryPath)).toEqual([])
       expect(readdirSync(outside)).toEqual([])
+      persistedAcrossRestart = true
     } finally {
-      await modernFirst.close()
+      try {
+        if (!persistedAcrossRestart) await shutdownModernSessions(info, stateDir, modernFirst, createdModernSessions)
+      } finally {
+        await modernFirst.close()
+      }
     }
 
     const modernRestarted = await McpClient.start({
@@ -564,17 +645,36 @@ test.runIf(process.env.BAKU_TEST_BIN)("unpacked packaged command keeps two dispo
       expect(JSON.stringify((await modernRestarted.ok("scene_inspect", { session: firstSession, type_filter: "MESH" })).objects)).toContain("SweepCube")
       expect(JSON.stringify((await modernRestarted.ok("scene_inspect", { session: secondSession, type_filter: "MESH" })).objects)).not.toContain("SweepCube")
       expect(await waitForRendererSessions(info, stateDir, [firstSession, secondSession])).toEqual([firstSession, secondSession].sort())
-      await modernRestarted.ok("session_shutdown", { session: firstSession })
-      await modernRestarted.ok("session_shutdown", { session: secondSession })
-      expect(await waitForRendererSessions(info, stateDir, [])).toEqual([])
     } finally {
-      await modernRestarted.close()
+      try {
+        await shutdownModernSessions(info, stateDir, modernRestarted, [firstSession, secondSession])
+      } finally {
+        await modernRestarted.close()
+      }
     }
   } finally {
     rmSync(base, { recursive: true, force: true })
   }
   expect(existsSync(base)).toBe(false)
 }, 180_000)
+
+test("output inventory rejects a planted file outside the workspace", () => {
+  const { base, root } = world()
+  const before = Object.keys(filesUnder(base)).sort()
+  mkdirSync(join(root, "renders"), { recursive: true })
+  writeFileSync(join(root, "renders", "tiny.png"), "expected")
+  writeFileSync(join(base, "unexpected.png"), "planted outside the workspace")
+  const delta = inventoryDelta(before, Object.keys(filesUnder(base)).sort())
+  expect(delta.removed).toEqual([])
+  expect(delta.created).toEqual(["unexpected.png", "workspace/renders/tiny.png"])
+  expect(unexpectedInventory(delta.created, "workspace/renders/tiny.png")).toEqual(["unexpected.png"])
+  expect(
+    unexpectedInventory(
+      ["state/runtime.log", "config/session.json", "cache/entry", "xdg-data/cache.json", "workspace/renders/tiny.png"],
+      "workspace/renders/tiny.png",
+    ),
+  ).toEqual([])
+})
 
 describe("synthetic Baku MCP through bin/mcp.mjs", () => {
   test("tool catalogue matches the manifest and classifies read, modifying and local export tools", async () => {
