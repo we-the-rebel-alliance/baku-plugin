@@ -88,7 +88,8 @@ jobs:
           curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$(pin url)" -o "$dir/baku.tar.zst"
           echo "$(pin archiveSha256)  $dir/baku.tar.zst" | sha256sum --check
           tar --zstd -xf "$dir/baku.tar.zst" -C "$dir"
-          export BAKU_TEST_BIN="$dir/$(pin rootDir)/bin/ba"
+          BAKU_TEST_BIN="$dir/$(pin rootDir)/bin/ba"
+          export BAKU_TEST_BIN
           node_modules/.bin/vitest run test/unit/synthetic-mcp.test.ts
 
   brand:
