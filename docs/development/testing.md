@@ -19,5 +19,37 @@ and after the render, and verifies session and daemon cleanup.
 - **Pack suite (`npm run test:pack`):** Bun tests packing the tarball, verifying contents, executable permissions on `bin/mcp.mjs`, zero runtime deps, and self-contained bundles.
 - **Host suite (`npm run test:host`):** Bun tests running inside the embedded OpenCode `2.6.7` SDK host against a synthetic `ba` double (`test/fixtures/fake-baku.mjs`), checking every declared method against `test/fixtures/live-tools.json`, the access rules, account-free setup, the skill and the commands.
 - **Synthetic MCP suite (`test/unit/synthetic-mcp.test.ts`):** drives `bin/mcp.mjs` against the synthetic Baku MCP world (sessions, scoped asset and output paths, read/write/export/delete/admin effects, unknown tools, cancellation, rollback and render failures) without Blender, a real binary, network or a host workspace.
+- **Programmatic fixture suite (`test/unit/synthetic-fixture.test.ts`):** proves the trusted fixture shape against independent immutable expectations, injected factory identity and separate module trust, opt-in newer-kit controls, all 41 raw MCP positive calls with exact results and complete state transitions, malformed-call refusal, fail-closed fetch, ask answers and attempt accounting without Blender, a real binary, network, accounts or a model.
+- **Packed fixture host suite (`test/host/synthetic-fixture.test.ts`):** packs the repository with `npm pack --ignore-scripts`, byte-checks the packed `dist/index.js`, `dist/tui.js` and `bin/mcp.mjs`, then loads the extracted package in the embedded OpenCode `2.6.7` host against the local synthetic `ba` double. It checks the independent 41 MCP plus 2 plugin method classification, permission rules at every access level, fresh ask decline/approval with exact results and ordered attempts, no cached approval, zero-dispatch read-only refusals and no model turn.
 - **Contract gate (`npm run conformance`):** T0, T1 with the trusted synthetic provider fixture, docs check, forbidden scan, package rules, and bundle check.
 - **Repository standards (the `repo-check` CI job):** README sections and managed header, `AGENTS.md` baseline, CODEOWNERS, workflow pins and runners, and house style.
+
+## The synthetic fixture
+
+`test/conformance/synthetic-fixture.ts` builds the trusted programmatic Baku fixture through
+`createFixture(factory = syntheticProviderFixture)`. Baku declares no accounts, no sources, no actions and no provider
+HTTP for its two read-only plugin methods, `status` and `report`; its 41 raw MCP tools are classified in the manifest.
+The fixture therefore has an empty account list, no provider fetch success (its fetch adapter fails closed), exact
+positive inputs for all 41 raw tools plus both plugin methods, and explicit expected operation/account/target and
+before/after state transitions for the 23 mutating raw tools. Its MCP adapter validates the server name, absence of an
+account, the tool name and exact arguments before changing one independently declared state path and recording one
+derived effect; malformed calls leave complete state and effects untouched, and caller arguments are never mutated.
+
+`test/conformance/independent.ts` is a separate immutable reference table for the plugin identity, all 43 method
+classifications and effects, the positive inputs, initial provider state, expected transitions, mutating flags and exact
+results. The tests compare the actual factory fields and its trusted identity against that reference before injecting a
+separate factory; an injected factory keeps its own module's trust identity, and copies or plain objects are not
+trusted. Newer-kit `options` and controlled `mcpStatus` inputs are passed through only when supplied; authority
+options such as `access`, `accounts`, `allowUntestedHost` and `execution` are refused.
+
+The fixture is direct-test evidence, not a claim that the generic contract worker ran. This repository does not run
+`runConformance`, `t1`, `plugin-kit check`, `plugin-kit conformance` or the pinned generic worker in these tests; the
+maintainer runs generic integration separately. The generic `T1.synthetic-fixture` check and the pinned worker's
+`T1.mcp-mutations`, permission, policy and confirmation findings therefore remain for that separate integration run and
+are not claimed by the direct tests above. Baku has no accounts, aliases, action plans, sources or cursors, so account
+routing, plan replay and cursor persistence proofs do not apply; the unit tests still refuse every supplied account and
+prove missing, doubled, wrong-account and wrong-target effects are diagnosed. The raw MCP tools are pass-through tools
+of the local `ba mcp` server, not plugin methods with a durable replay journal; the host suite proves fresh host
+permission decisions, declined and approved calls, exact results and dispatch attempts through the existing local
+synthetic `ba` double, with no real Baku binary, Blender, GPU, network, account, browser or model. No release
+qualification is claimed.
