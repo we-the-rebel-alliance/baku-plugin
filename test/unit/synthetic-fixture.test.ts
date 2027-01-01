@@ -253,13 +253,45 @@ describe("the programmatic Baku synthetic fixture", () => {
     expect(separate.isTrustedSyntheticFixture(bakuSyntheticFixture)).toBe(false)
     expect(isTrustedSyntheticFixture(separate.syntheticProviderFixture({ plugin: "baku" }))).toBe(false)
 
+    const reference = Object.freeze(
+      structuredClone({
+        plugin: EXPECTED_PLUGIN,
+        accounts: [],
+        state: EXPECTED_STATE,
+        inputs: EXPECTED_INPUTS,
+        expectedEffects: EXPECTED_EFFECTS,
+      }),
+    )
     const separateFixture = createFixture(separate.syntheticProviderFixture)
-    expect(separateFixture.plugin).toBe("baku")
-    expect(separateFixture.state).toEqual(EXPECTED_STATE)
-    expect(separateFixture.inputs).toEqual(EXPECTED_INPUTS)
-    expect(separateFixture.expectedEffects).toEqual(EXPECTED_EFFECTS)
+    expect(Object.keys(separateFixture).sort()).toEqual(["accounts", "expectedEffects", "inputs", "kind", "plugin", "state"])
+    expect(separateFixture.kind).toBe("synthetic-provider-fixture")
+    expect(separateFixture.plugin).toBe(reference.plugin)
+    expect(separateFixture.accounts).toEqual(reference.accounts)
+    expect(separateFixture.state).toEqual(reference.state)
+    expect(separateFixture.inputs).toEqual(reference.inputs)
+    expect(separateFixture.expectedEffects).toEqual(reference.expectedEffects)
     expect(separate.isTrustedSyntheticFixture(separateFixture)).toBe(true)
     expect(isTrustedSyntheticFixture(separateFixture)).toBe(false)
+
+    let separateSpec: Json | undefined
+    let separateTools: unknown
+    const captured = createFixture((spec: SyntheticProviderFixtureSpec) => {
+      expect(spec.plugin).toBe(reference.plugin)
+      expect(spec.accounts).toEqual(reference.accounts)
+      expect(spec.state).toEqual(reference.state)
+      expect(spec.inputs).toEqual(reference.inputs)
+      expect(spec.expectedEffects).toEqual(reference.expectedEffects)
+      separateSpec = spec as unknown as Json
+      separateTools = spec.mcp?.tools
+      return separate.syntheticProviderFixture(spec)
+    })
+    expect(separateSpec?.plugin).toBe(reference.plugin)
+    expect(separateTools).toEqual(EXPECTED_MCP_TOOLS)
+    expect(separate.isTrustedSyntheticFixture(captured)).toBe(true)
+    expect(isTrustedSyntheticFixture(captured)).toBe(false)
+    expect(captured.state).toEqual(reference.state)
+    expect(captured.inputs).toEqual(reference.inputs)
+    expect(captured.expectedEffects).toEqual(reference.expectedEffects)
   })
 
   test("answers only declared Baku asks deterministically and rejects malformed asks", () => {
@@ -282,6 +314,9 @@ describe("the programmatic Baku synthetic fixture", () => {
       { action: "baku_script_run", resources: [], probe: "approval" },
       { action: "baku_script_run", resources: [1], probe: "approval" },
       { action: "baku_script_run", resources: [""], probe: "approval" },
+      { action: "baku_script_run", resources: ["other"], probe: "approval" },
+      { action: "baku_script_run", resources: ["*", "other"], probe: "approval" },
+      { action: "baku_script_run", resources: ["*", "*"], probe: "approval" },
       { action: "baku_script_run", resources: ["*"], probe: "bogus" },
       { action: "baku_script_run", resources: ["*"], probe: "refusal", extra: true },
     ]
@@ -392,14 +427,30 @@ describe("the programmatic Baku synthetic fixture", () => {
     rejected({ server: "baku", tool: "snapshot_restore", arguments: { session: "main", name: "missing" } }, /INPUT_INVALID/)
     rejected({ server: "baku", tool: "session_save", arguments: { session: "main", path: "saves/existing.blend" } }, /PATH_EXISTS/)
     rejected({ server: "baku", tool: "session_open", arguments: { session: "main", path: "assets/missing.blend" } }, /INPUT_INVALID/)
-    rejected({ server: "baku", tool: "script_run", arguments: { session: "main", code: "FAIL" } }, /SCRIPT_FAILED/)
+    rejected({ server: "baku", tool: "script_run", arguments: { session: "main", code: "FAIL" } }, /INPUT_INVALID/)
+    rejected({ server: "baku", tool: "script_run", arguments: { session: "main", code: "WRITE" } }, /INPUT_INVALID/)
+    rejected({ server: "baku", tool: "camera_fit", arguments: { session: "main", points: [{ world: [0, 0, 0] }], apply: true } }, /INPUT_INVALID/)
+    rejected({ server: "baku", tool: "camera_fit", arguments: { session: "main", points: [null], apply: true } }, /INPUT_INVALID/)
+    rejected({ server: "baku", tool: "camera_fit", arguments: { session: "main", points: [{ world: [0, 0, 0], pixel: [1, 2], extra: null }], apply: true } }, /INPUT_INVALID/)
+    rejected({ server: "baku", tool: "render_contact_sheet", arguments: { session: "main", path: "sheet.png", views: [{ label: "hero", extra: null }] } }, /INPUT_INVALID/)
+    rejected({ server: "baku", tool: "render_contact_sheet", arguments: { session: "main", path: "sheet.png", views: [null] } }, /INPUT_INVALID/)
     rejected({ server: "baku", tool: "config_set", arguments: { values: null } }, /INPUT_INVALID/)
-    expect(attempts).toHaveLength(25)
+    expect(attempts).toHaveLength(31)
     expect(state).toEqual(before)
     expect(effects).toEqual([])
     expect(() => bakuMcpCall(callFor("schema_search"), { state, credentials: {} } as never)).toThrow(/SYNTHETIC_FIXTURE_INVALID/)
     expect(() => bakuMcpCall(callFor("schema_search"), { state: [], credentials: {}, recordEffect() {} } as never)).toThrow(/SYNTHETIC_FIXTURE_INVALID/)
     expect(() => bakuMcpCall(callFor("schema_search"), { state, credentials: {}, recordEffect() {}, account: "main" } as never)).toThrow(/ACCOUNT_UNKNOWN/)
+
+    const validState = structuredClone(EXPECTED_STATE) as Json
+    const validEffects: SyntheticEffectInput[] = []
+    expect(bakuMcpCall({ server: "baku", tool: "camera_fit", arguments: { session: "main", points: [{ world: [0, 0, 0], pixel: [1, 2] }], apply: true } }, contextFor(validState, validEffects))).toEqual({
+      session: "main",
+      applied: true,
+      fits: 1,
+    })
+    expect(validEffects).toHaveLength(1)
+    expect(validState).not.toEqual(EXPECTED_STATE)
   })
 
   test("records a refused attempt before and after an applied write without fabricated or double effects", () => {

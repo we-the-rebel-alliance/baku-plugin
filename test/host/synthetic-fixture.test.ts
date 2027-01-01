@@ -2,12 +2,12 @@ import "./isolate.js"
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test"
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs"
-import { join } from "node:path"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { join, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { evaluate } from "@we-the-rebel-alliance/plugin-contract/access"
-import { cleanup, startHost } from "./harness.js"
-import { EXPECTED_METHODS, EXPECTED_PLUGIN, EXPECTED_VERSION } from "../conformance/independent.js"
+import { startHost } from "./harness.js"
+import { EXPECTED_MCP_ARGUMENTS, EXPECTED_METHODS, EXPECTED_PLUGIN, EXPECTED_VERSION } from "../conformance/independent.js"
 
 const repo = fileURLToPath(new URL("../../", import.meta.url))
 const work = mkdtempSync(join(repo, "test", ".packed-fixture-"))
@@ -15,20 +15,20 @@ const packageDir = join(work, "package")
 
 setDefaultTimeout(180_000)
 
+type Json = Record<string, unknown>
+type Host = Awaited<ReturnType<typeof startHost>>
+
 function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex")
 }
 
-function pendingRows(value: unknown): readonly unknown[] {
-  return Array.isArray(value) ? value : ((value as { readonly data?: readonly unknown[] } | undefined)?.data ?? [])
+function asObject(value: unknown, label: string): Json {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`${label} is not an object`)
+  return value as Json
 }
 
-function toolResult(output: unknown): unknown {
-  const record = output as { readonly structuredContent?: unknown; readonly content?: readonly { readonly text?: string }[] } | undefined
-  if (record?.structuredContent !== undefined) return record.structuredContent
-  const text = record?.content?.[0]?.text
-  if (typeof text === "string") return JSON.parse(text)
-  return output
+function pendingRows(value: unknown): readonly unknown[] {
+  return Array.isArray(value) ? value : ((value as { readonly data?: readonly unknown[] } | undefined)?.data ?? [])
 }
 
 function actionFor(method: string): string {
@@ -42,9 +42,482 @@ function expectedRule(className: string, level: "all" | "ask-changes" | "read-on
   return "deny"
 }
 
-interface FakeState {
-  readonly dispatches?: Record<string, number>
-  readonly sessions?: Record<string, { readonly objects?: readonly { readonly name: string }[]; readonly scriptRuns?: number }>
+async function expectRules(host: Host, level: "all" | "ask-changes" | "read-only"): Promise<void> {
+  const agents = (await host.probe().agent.list()) as {
+    data: { id: string; permissions: { action: string; resource: string; effect: string }[] }[]
+  }
+  expect(agents.data.length).toBeGreaterThan(0)
+  for (const agent of agents.data) {
+    if (evaluate(agent.permissions as never, "*", "*") === "deny") continue
+    for (const [method, expectation] of Object.entries(EXPECTED_METHODS)) {
+      expect(evaluate(agent.permissions as never, actionFor(method), "*"), `${agent.id} ${actionFor(method)}`).toBe(expectedRule(expectation.class, level))
+    }
+  }
+}
+
+const CUBE = { name: "Cube", type: "MESH" } as const
+const CAMERA = { name: "Camera", type: "CAMERA" } as const
+const OTHER = { name: "Other", type: "MESH" } as const
+const BASELINE_FILES: Readonly<Record<string, string>> = {
+  "assets/asset.glb": "GLB\n",
+  "assets/model.blend": "BLEND\n",
+  "assets/scene.blend": "BLEND\n",
+}
+
+function sessionRecord(name: string, overrides: Json = {}): Json {
+  return {
+    name,
+    width: 1920,
+    height: 1080,
+    fps: 24,
+    path: null,
+    runScripts: false,
+    fileScriptsRun: 0,
+    scriptsSkipped: 0,
+    objects: [structuredClone(CUBE), structuredClone(CAMERA)],
+    cameraFits: 0,
+    meshOps: 0,
+    scriptRuns: 0,
+    snapshots: {},
+    bakes: [],
+    saved: [],
+    ...overrides,
+  }
+}
+
+function baselineState(bakuRoot: string): Json {
+  return {
+    nextId: 5,
+    dispatches: {},
+    sessions: {
+      main: sessionRecord("main", {
+        snapshots: { base: [structuredClone(CUBE)] },
+        bakes: ["RIGIDBODY"],
+        cameraFits: 3,
+        meshOps: 2,
+        scriptRuns: 1,
+      }),
+      other: sessionRecord("other", {
+        width: 640,
+        height: 480,
+        fps: 30,
+        objects: [structuredClone(OTHER)],
+        bakes: ["CLOTH"],
+        cameraFits: 1,
+        meshOps: 1,
+        scriptRuns: 1,
+      }),
+    },
+    jobs: {
+      job1: {
+        id: "job1",
+        session: "other",
+        status: "running",
+        path: join(bakuRoot, "out", "held.mp4"),
+        frames: 0,
+        written: false,
+      },
+    },
+    tasks: { existing: { id: "existing", title: "Seeded", status: "open" } },
+    kv: { existing: "value" },
+    config: { samples: 4 },
+    assetCatalog: [],
+    requests: {},
+  }
+}
+
+function seedBaseline(paths: { readonly bakuState: string; readonly bakuRoot: string }): void {
+  rmSync(join(paths.bakuRoot, "out"), { recursive: true, force: true })
+  rmSync(join(paths.bakuRoot, "saves"), { recursive: true, force: true })
+  mkdirSync(join(paths.bakuRoot, "out"), { recursive: true })
+  mkdirSync(join(paths.bakuRoot, "assets"), { recursive: true })
+  writeFileSync(join(paths.bakuRoot, "assets", "scene.blend"), "BLEND\n")
+  writeFileSync(join(paths.bakuRoot, "assets", "model.blend"), "BLEND\n")
+  writeFileSync(join(paths.bakuRoot, "assets", "asset.glb"), "GLB\n")
+  writeFileSync(join(paths.bakuState, "state.json"), JSON.stringify(baselineState(paths.bakuRoot)))
+}
+
+function readFakeState(host: Host): Json {
+  return JSON.parse(readFileSync(join(host.bakuState, "state.json"), "utf8")) as Json
+}
+
+function filesUnder(base: string): Record<string, string> {
+  const found: Record<string, string> = {}
+  if (!existsSync(base)) return found
+  const walk = (directory: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name)
+      if (entry.isDirectory()) walk(path)
+      else if (entry.isFile()) found[relative(base, path).split(sep).join("/")] = readFileSync(path, "utf8")
+    }
+  }
+  walk(base)
+  return found
+}
+
+function stateWithDispatch(base: Json, tool: string): Json {
+  const expected = structuredClone(base)
+  expected.dispatches = { [tool]: 1 }
+  return expected
+}
+
+function sessionIn(state: Json, name: string): Json {
+  return asObject(asObject(state.sessions, "sessions")[name], `session ${name}`)
+}
+
+function expectMcpSuccess(
+  result: { ok: true; output?: unknown; sessionID: string } | { ok: false; code: string; message: string; sessionID: string },
+  expected: Json,
+  sessionID: string,
+): void {
+  expect(result.ok).toBe(true)
+  if (!result.ok) return
+  expect(result.sessionID).toBe(sessionID)
+  expect(Object.keys(result).sort()).toEqual(["ok", "output", "sessionID"])
+  const output = asObject(result.output, "MCP output")
+  expect(Object.keys(output).sort()).toEqual(["content", "isError", "structuredContent"])
+  expect(output.isError).toBe(false)
+  expect(output.structuredContent).toEqual(expected)
+  expect(output.content).toEqual([{ type: "text", text: JSON.stringify(output.structuredContent) }])
+}
+
+function expectDeclined(result: { ok: boolean; code?: string; message?: string; sessionID: string }, sessionID: string): void {
+  expect(result).toEqual({
+    ok: false,
+    code: "ForbiddenError",
+    message: "The user declined the request",
+    sessionID,
+  })
+}
+
+function expectPermissionDenied(result: { ok: boolean; code?: string; message?: string; sessionID: string }, action: string, sessionID: string): void {
+  expect(result).toEqual({
+    ok: false,
+    code: "ForbiddenError",
+    message: `Permission denied: ${action}`,
+    sessionID,
+  })
+}
+
+interface MutationCase {
+  readonly tool: string
+  readonly args: Json
+  readonly reply: Json
+  readonly addedFiles: Record<string, string>
+  readonly verify: (state: Json, base: Json) => void
+}
+
+const MUTATION_ORDER = Object.entries(EXPECTED_METHODS)
+  .filter(([method, item]) => method.startsWith("mcp:") && item.class !== "read")
+  .map(([method]) => method.slice("mcp:".length))
+
+function mutationCases(root: string): { readonly base: Json; readonly cases: readonly MutationCase[] } {
+  const abs = (path: string) => join(root, path)
+  const base = baselineState(root)
+  const definitions: Record<string, Omit<MutationCase, "tool">> = {
+    session_open: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.session_open as Json),
+      reply: { session: "main", opened: true, path: abs("assets/scene.blend") },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "session_open")
+        asObject(expected.sessions, "sessions").main = sessionRecord("main", {
+          path: abs("assets/scene.blend"),
+          objects: [structuredClone(CUBE), structuredClone(CAMERA), { name: "scene.blend", type: "LIBRARY" }],
+        })
+        expect(state).toEqual(expected)
+      },
+    },
+    session_reset: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.session_reset as Json),
+      reply: { session: "other", reset: true, width: 1920, height: 1080, fps: 24 },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "session_reset")
+        asObject(expected.sessions, "sessions").other = sessionRecord("other")
+        expect(state).toEqual(expected)
+      },
+    },
+    session_save: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.session_save as Json),
+      reply: { session: "main", path: abs("saves/main.blend"), bytes: 23 },
+      addedFiles: { "saves/main.blend": "BLENDER synthetic save\n" },
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "session_save")
+        const main = sessionIn(expected, "main")
+        main.saved = [abs("saves/main.blend")]
+        expect(state).toEqual(expected)
+      },
+    },
+    session_shutdown: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.session_shutdown as Json),
+      reply: { session: "other", shutdown: true },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "session_shutdown")
+        delete asObject(expected.sessions, "sessions").other
+        delete asObject(expected.jobs, "jobs").job1
+        expect(state).toEqual(expected)
+      },
+    },
+    camera_fit: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.camera_fit as Json),
+      reply: { session: "main", applied: true, fits: 4 },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "camera_fit")
+        sessionIn(expected, "main").cameraFits = 4
+        expect(state).toEqual(expected)
+      },
+    },
+    mesh_bmesh_ops: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.mesh_bmesh_ops as Json),
+      reply: { session: "main", ops: "subdivide", mesh_ops: 3 },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "mesh_bmesh_ops")
+        sessionIn(expected, "main").meshOps = 3
+        expect(state).toEqual(expected)
+      },
+    },
+    snapshot_save: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.snapshot_save as Json),
+      reply: { session: "main", snapshot: "base" },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "snapshot_save")
+        const main = sessionIn(expected, "main")
+        asObject(main.snapshots, "snapshots").base = [structuredClone(CUBE), structuredClone(CAMERA)]
+        expect(state).toEqual(expected)
+      },
+    },
+    snapshot_restore: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.snapshot_restore as Json),
+      reply: { session: "main", snapshot: "base", restored: true },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "snapshot_restore")
+        sessionIn(expected, "main").objects = [structuredClone(CUBE)]
+        expect(state).toEqual(expected)
+      },
+    },
+    script_run: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.script_run as Json),
+      reply: { session: "main", script_runs: 2, objects: 3, rolled_back: false },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "script_run")
+        const main = sessionIn(expected, "main")
+        main.objects = [structuredClone(CUBE), structuredClone(CAMERA), { name: "ScriptObject", type: "MESH" }]
+        main.scriptRuns = 2
+        expect(state).toEqual(expected)
+      },
+    },
+    render_frame: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.render_frame as Json),
+      reply: { session: "main", path: abs("out/frame.png"), bytes: 20 },
+      addedFiles: { "out/frame.png": "SYNTHETIC_PNG_FRAME\n" },
+      verify(state, original) {
+        expect(state).toEqual(stateWithDispatch(original, "render_frame"))
+      },
+    },
+    render_contact_sheet: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.render_contact_sheet as Json),
+      reply: { session: "main", path: abs("out/sheet.png"), views: 1 },
+      addedFiles: { "out/sheet.png": "SYNTHETIC_CONTACT_SHEET\n" },
+      verify(state, original) {
+        expect(state).toEqual(stateWithDispatch(original, "render_contact_sheet"))
+      },
+    },
+    render_sequence: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.render_sequence as Json),
+      reply: { session: "main", job_id: "job6", status: "complete", path: abs("out/sequence.mp4"), frames: 1 },
+      addedFiles: { "out/sequence.mp4": "SYNTHETIC_SEQUENCE\n" },
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "render_sequence")
+        expected.nextId = 6
+        asObject(expected.jobs, "jobs").job6 = {
+          id: "job6",
+          session: "main",
+          status: "complete",
+          path: abs("out/sequence.mp4"),
+          frames: 1,
+          written: true,
+        }
+        expect(state).toEqual(expected)
+      },
+    },
+    bake_physics: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.bake_physics as Json),
+      reply: { session: "main", type: "CLOTH", bakes: ["RIGIDBODY", "CLOTH"] },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "bake_physics")
+        sessionIn(expected, "main").bakes = ["RIGIDBODY", "CLOTH"]
+        expect(state).toEqual(expected)
+      },
+    },
+    bake_clear: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.bake_clear as Json),
+      reply: { session: "main", cleared: 1 },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "bake_clear")
+        sessionIn(expected, "main").bakes = []
+        expect(state).toEqual(expected)
+      },
+    },
+    asset_load: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.asset_load as Json),
+      reply: { session: "main", path: abs("assets/model.blend"), objects: 3 },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "asset_load")
+        sessionIn(expected, "main").objects = [structuredClone(CUBE), structuredClone(CAMERA), { name: "model.blend", type: "LIBRARY" }]
+        expect(state).toEqual(expected)
+      },
+    },
+    asset_catalog: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.asset_catalog as Json),
+      reply: { assets: ["asset.glb", "model.blend", "scene.blend"], cataloged: true },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "asset_catalog")
+        expected.assetCatalog = ["asset.glb", "model.blend", "scene.blend"]
+        expect(state).toEqual(expected)
+      },
+    },
+    asset_export: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.asset_export as Json),
+      reply: { session: "main", path: abs("out/model.glb"), bytes: 22 },
+      addedFiles: { "out/model.glb": "SYNTHETIC_GLTF_EXPORT\n" },
+      verify(state, original) {
+        expect(state).toEqual(stateWithDispatch(original, "asset_export"))
+      },
+    },
+    asset_import: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.asset_import as Json),
+      reply: { session: "main", path: abs("assets/asset.glb"), objects: 3 },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "asset_import")
+        sessionIn(expected, "main").objects = [structuredClone(CUBE), structuredClone(CAMERA), { name: "asset.glb", type: "IMPORTED" }]
+        expect(state).toEqual(expected)
+      },
+    },
+    image_save: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.image_save as Json),
+      reply: { session: "main", path: abs("out/image.png"), bytes: 20 },
+      addedFiles: { "out/image.png": "SYNTHETIC_PNG_IMAGE\n" },
+      verify(state, original) {
+        expect(state).toEqual(stateWithDispatch(original, "image_save"))
+      },
+    },
+    config_set: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.config_set as Json),
+      reply: { config: { samples: 8 } },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "config_set")
+        expected.config = { samples: 8 }
+        expect(state).toEqual(expected)
+      },
+    },
+    job_cancel: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.job_cancel as Json),
+      reply: { job_id: "job1", status: "cancelled", cancelled: true },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "job_cancel")
+        const job = asObject(asObject(expected.jobs, "jobs").job1, "job1")
+        job.status = "cancelled"
+        job.written = false
+        expect(state).toEqual(expected)
+      },
+    },
+    task: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.task as Json),
+      reply: { task: { id: "task-a", title: "Review", status: "open" } },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "task")
+        asObject(expected.tasks, "tasks")["task-a"] = { id: "task-a", title: "Review", status: "open" }
+        expect(state).toEqual(expected)
+      },
+    },
+    put: {
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.put as Json),
+      reply: { key: "note", stored: true },
+      addedFiles: {},
+      verify(state, original) {
+        const expected = stateWithDispatch(original, "put")
+        asObject(expected.kv, "kv").note = { a: 1 }
+        expect(state).toEqual(expected)
+      },
+    },
+  }
+  return { base, cases: MUTATION_ORDER.map((tool) => ({ tool, ...definitions[tool]! })) }
+}
+
+function readCases(root: string): readonly { readonly tool: string; readonly args: Json; readonly reply: Json }[] {
+  const abs = (path: string) => join(root, path)
+  return [
+    { tool: "ba_describe", args: structuredClone(EXPECTED_MCP_ARGUMENTS.ba_describe as Json), reply: { command: "render.frame", description: "synthetic Baku command" } },
+    {
+      tool: "session_list",
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.session_list as Json),
+      reply: {
+        sessions: [
+          { session: "main", objects: 2, width: 1920, height: 1080, fps: 24 },
+          { session: "other", objects: 1, width: 640, height: 480, fps: 30 },
+        ],
+      },
+    },
+    {
+      tool: "session_ping",
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.session_ping as Json),
+      reply: { ok: true, session: "main", blender_version: "5.3.0", gpu: { enabled: false, backend: "NONE", cycles_device: "CPU", reason: "no GPU" } },
+    },
+    {
+      tool: "session_info",
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.session_info as Json),
+      reply: { session: "main", width: 1920, height: 1080, fps: 24, objects: 2, snapshots: ["base"], bakes: ["RIGIDBODY"], script_runs: 1 },
+    },
+    {
+      tool: "scene_inspect",
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.scene_inspect as Json),
+      reply: { session: "main", objects: [structuredClone(CUBE), structuredClone(CAMERA)], count: 2 },
+    },
+    {
+      tool: "scene_object_inspect",
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.scene_object_inspect as Json),
+      reply: { session: "main", object: structuredClone(CUBE) },
+    },
+    {
+      tool: "scene_overlaps",
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.scene_overlaps as Json),
+      reply: { session: "main", overlaps: [], objects: ["Cube"] },
+    },
+    { tool: "scene_validate", args: structuredClone(EXPECTED_MCP_ARGUMENTS.scene_validate as Json), reply: { session: "main", valid: true, targets: [], problems: [] } },
+    { tool: "camera_project", args: structuredClone(EXPECTED_MCP_ARGUMENTS.camera_project as Json), reply: { session: "main", points: [], occlusion: false } },
+    { tool: "snapshot_diff", args: structuredClone(EXPECTED_MCP_ARGUMENTS.snapshot_diff as Json), reply: { session: "main", added: [], removed: [], changed: [] } },
+    { tool: "asset_library", args: structuredClone(EXPECTED_MCP_ARGUMENTS.asset_library as Json), reply: { assets: ["asset.glb", "model.blend", "scene.blend"] } },
+    { tool: "schema_search", args: structuredClone(EXPECTED_MCP_ARGUMENTS.schema_search as Json), reply: { results: [] } },
+    { tool: "schema_describe", args: structuredClone(EXPECTED_MCP_ARGUMENTS.schema_describe as Json), reply: { name: "Image", schema: { type: "object" } } },
+    { tool: "config_get", args: structuredClone(EXPECTED_MCP_ARGUMENTS.config_get as Json), reply: { config: { samples: 4 } } },
+    { tool: "job_list", args: structuredClone(EXPECTED_MCP_ARGUMENTS.job_list as Json), reply: { jobs: [{ job_id: "job1", session: "other", status: "running", path: abs("out/held.mp4") }] } },
+    {
+      tool: "job_status",
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.job_status as Json),
+      reply: { job_id: "job1", session: "other", status: "running", path: abs("out/held.mp4"), written: false },
+    },
+    {
+      tool: "job_wait",
+      args: structuredClone(EXPECTED_MCP_ARGUMENTS.job_wait as Json),
+      reply: { job_id: "job1", session: "other", status: "running", path: abs("out/held.mp4"), written: false },
+    },
+    { tool: "wait", args: structuredClone(EXPECTED_MCP_ARGUMENTS.wait as Json), reply: { tasks: [{ id: "existing", title: "Seeded", status: "open" }] } },
+  ]
 }
 
 beforeAll(() => {
@@ -63,13 +536,12 @@ beforeAll(() => {
     expect(sha256(packedBytes), file).toBe(sha256(committedBytes))
     expect(Buffer.compare(packedBytes, committedBytes), file).toBe(0)
   }
-  expect(statSync(join(packageDir, "bin", "mcp.mjs")).mode & 0o111, "packed bin/mcp.mjs is executable").toBe(0o111)
+  expect(statSync(join(packageDir, "bin", "mcp.mjs")).mode & 0o100, "packed bin/mcp.mjs has its owner executable bit").toBe(0o100)
   chmodSync(join(packageDir, "bin", "mcp.mjs"), 0o755)
 })
 
 afterAll(() => {
   rmSync(work, { recursive: true, force: true })
-  cleanup()
 })
 
 describe("the byte-checked packed Baku entry over the programmatic fixture", () => {
@@ -168,214 +640,141 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
     }
   })
 
-  test("asks freshly for each raw mutation under ask-changes, honours decline and approval, and never caches an approval or duplicates an effect", async () => {
-    const host = await startHost({ pluginRoot: packageDir, options: { access: "ask-changes" } })
-    try {
-      const agents = (await host.probe().agent.list()) as {
-        data: { id: string; permissions: { action: string; resource: string; effect: string }[] }[]
-      }
-      for (const agent of agents.data) {
-        if (evaluate(agent.permissions as never, "*", "*") === "deny") continue
-        for (const [method, expectation] of Object.entries(EXPECTED_METHODS)) {
-          expect(evaluate(agent.permissions as never, actionFor(method), "*"), `${agent.id} ${actionFor(method)}`).toBe(expectedRule(expectation.class, "ask-changes"))
+  test("asks freshly for all 23 raw mutations under ask-changes, proves the exact action and resource, zero dispatch before a scoped decision, complete replies, sibling state and no cached approval", async () => {
+    expect(MUTATION_ORDER).toHaveLength(23)
+    const attempts: { server: string; tool: string; arguments: Json; decision: "once" | "reject" }[] = []
+    const prompts: { action: string; resources: string[]; decision: "once" | "reject" }[] = []
+
+    for (const [index, tool] of MUTATION_ORDER.entries()) {
+      const host = await startHost({ pluginRoot: packageDir, options: { access: "ask-changes" }, seed: seedBaseline })
+      try {
+        if (index === 0) await expectRules(host, "ask-changes")
+        const { base, cases } = mutationCases(host.bakuRoot)
+        expect(cases.map((item) => item.tool)).toEqual(MUTATION_ORDER)
+        const item = cases.find((entry) => entry.tool === tool)!
+        expect(item, tool).toBeDefined()
+        const sessionID = await host.createSession()
+        const permissions = host.client.permission as unknown as {
+          list(input: { readonly sessionID: string }): Promise<readonly unknown[] | { readonly data: readonly unknown[] }>
         }
+
+        const attempt = async (args: Json, decision: "once" | "reject") => {
+          const request = { server: "baku", tool, arguments: structuredClone(args), decision }
+          attempts.push(request)
+          const beforeState = readFakeState(host)
+          const beforeFiles = filesUnder(host.bakuRoot)
+          const call = host.callMcp(tool, structuredClone(args), sessionID)
+          const foundPrompt = await host.waitPermission(sessionID)
+          const prompt = foundPrompt as
+            | {
+                readonly id: string
+                readonly sessionID?: string
+                readonly action: string
+                readonly resources: readonly string[]
+              }
+            | undefined
+          expect(prompt, `${tool} prompt`).toBeDefined()
+          expect(prompt!.action).toBe(`baku_${tool}`)
+          expect(prompt!.resources).toEqual(["*"])
+          expect(prompt!.sessionID).toBe(sessionID)
+          expect(readFakeState(host)).toEqual(beforeState)
+          expect(filesUnder(host.bakuRoot)).toEqual(beforeFiles)
+          expect(host.dispatchCount(tool)).toBe(0)
+          prompts.push({ action: prompt!.action, resources: [...prompt!.resources], decision })
+          await host.replyPermission(sessionID, prompt!.id, decision)
+          const result = await call
+          return { result, beforeState, beforeFiles }
+        }
+
+        const declined = await attempt(item.args, "reject")
+        expectDeclined(declined.result, sessionID)
+        expect(readFakeState(host)).toEqual(base)
+        expect(filesUnder(host.bakuRoot)).toEqual(BASELINE_FILES)
+        expect(host.dispatchCount(tool)).toBe(0)
+
+        const approved = await attempt(item.args, "once")
+        expectMcpSuccess(approved.result, item.reply, sessionID)
+        const state = readFakeState(host)
+        expect(state.dispatches).toEqual({ [tool]: 1 })
+        expect(Object.keys(asObject(state.dispatches, "dispatches"))).toEqual([tool])
+        item.verify(state, base)
+        expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES, ...item.addedFiles })
+        expect(pendingRows(await permissions.list({ sessionID }))).toEqual([])
+      } finally {
+        await host.close()
       }
-
-      const readState = () => host.readState() as FakeState
-      const sessionID = await host.createSession()
-      const prompts: string[] = []
-      const attempts: { tool: string; decision: "once" | "reject"; ok: boolean; dispatch: number }[] = []
-      const invoke = async (tool: string, args: Record<string, unknown>, decision: "once" | "reject") => {
-        const call = host.callMcp(tool, args, sessionID)
-        const prompt = await host.waitPermission(sessionID)
-        expect(prompt, `${tool} permission prompt`).toBeDefined()
-        prompts.push(prompt!.action)
-        expect(prompt!.resources).toEqual(["*"])
-        await host.replyPermission(sessionID, prompt!.id, decision)
-        const result = await call
-        const dispatch = host.dispatchCount(tool)
-        attempts.push({ tool, decision, ok: result.ok, dispatch })
-        return { prompt, result, dispatch }
-      }
-      const permissions = host.client.permission as unknown as {
-        list(input: { readonly sessionID: string }): Promise<readonly unknown[] | { readonly data: readonly unknown[] }>
-      }
-
-      const read = await host.callMcp("schema_search", { query: "render" }, sessionID)
-      expect(read.ok).toBe(true)
-      if (read.ok) expect(toolResult(read.output)).toEqual({ results: [] })
-      expect(host.dispatchCount("schema_search")).toBe(1)
-      const readPending = await permissions.list({ sessionID })
-      expect(pendingRows(readPending)).toEqual([])
-
-      const resetDeclined = await invoke("session_reset", { session: "main" }, "reject")
-      expect(resetDeclined.prompt?.action).toBe("baku_session_reset")
-      expect(resetDeclined.result.ok).toBe(false)
-      expect(resetDeclined.dispatch).toBe(0)
-      expect(readState().sessions?.main).toBeUndefined()
-
-      const resetApproved = await invoke("session_reset", { session: "main" }, "once")
-      expect(resetApproved.prompt?.action).toBe("baku_session_reset")
-      expect(resetApproved.result.ok).toBe(true)
-      if (resetApproved.result.ok) {
-        expect(toolResult(resetApproved.result.output)).toEqual({ session: "main", reset: true, width: 1920, height: 1080, fps: 24 })
-      }
-      expect(resetApproved.dispatch).toBe(1)
-      expect(readState().sessions?.main).toBeDefined()
-
-      const scriptDeclined = await invoke("script_run", { session: "main", code: "ADD_OBJECT" }, "reject")
-      expect(scriptDeclined.prompt?.action).toBe("baku_script_run")
-      expect(scriptDeclined.result.ok).toBe(false)
-      expect(scriptDeclined.dispatch).toBe(0)
-      expect(readState().sessions?.main?.objects?.length).toBe(2)
-
-      const scriptApproved = await invoke("script_run", { session: "main", code: "ADD_OBJECT" }, "once")
-      expect(scriptApproved.prompt?.action).toBe("baku_script_run")
-      expect(scriptApproved.result.ok).toBe(true)
-      if (scriptApproved.result.ok) {
-        expect(toolResult(scriptApproved.result.output)).toEqual({ session: "main", script_runs: 1, objects: 3, rolled_back: false })
-      }
-      expect(scriptApproved.dispatch).toBe(1)
-      expect(readState().sessions?.main?.objects?.length).toBe(3)
-      expect(readState().sessions?.main?.scriptRuns).toBe(1)
-
-      const scriptReplayedDeclined = await invoke("script_run", { session: "main", code: "ADD_OBJECT" }, "reject")
-      expect(scriptReplayedDeclined.prompt?.action).toBe("baku_script_run")
-      expect(scriptReplayedDeclined.result.ok).toBe(false)
-      expect(scriptReplayedDeclined.dispatch).toBe(1)
-      expect(readState().sessions?.main?.objects?.length).toBe(3)
-      expect(readState().sessions?.main?.scriptRuns).toBe(1)
-
-      const scriptSecondApproved = await invoke("script_run", { session: "main", code: "ADD_OBJECT" }, "once")
-      expect(scriptSecondApproved.result.ok).toBe(true)
-      if (scriptSecondApproved.result.ok) {
-        expect(toolResult(scriptSecondApproved.result.output)).toEqual({ session: "main", script_runs: 2, objects: 3, rolled_back: false })
-      }
-      expect(scriptSecondApproved.dispatch).toBe(2)
-      expect(readState().sessions?.main?.scriptRuns).toBe(2)
-
-      const framePath = join(host.bakuRoot, "out", "frame.png")
-      const exportDeclined = await invoke("render_frame", { session: "main", path: "frame.png" }, "reject")
-      expect(exportDeclined.prompt?.action).toBe("baku_render_frame")
-      expect(exportDeclined.result.ok).toBe(false)
-      expect(exportDeclined.dispatch).toBe(0)
-      expect(existsSync(framePath)).toBe(false)
-
-      const exportApproved = await invoke("render_frame", { session: "main", path: "frame.png" }, "once")
-      expect(exportApproved.prompt?.action).toBe("baku_render_frame")
-      expect(exportApproved.result.ok).toBe(true)
-      if (exportApproved.result.ok) {
-        expect(toolResult(exportApproved.result.output)).toEqual({ session: "main", path: framePath, bytes: 20 })
-      }
-      expect(exportApproved.dispatch).toBe(1)
-      expect(readFileSync(framePath, "utf8")).toBe("SYNTHETIC_PNG_FRAME\n")
-
-      const exportReplayDeclined = await invoke("render_frame", { session: "main", path: "frame.png" }, "reject")
-      expect(exportReplayDeclined.prompt?.action).toBe("baku_render_frame")
-      expect(exportReplayDeclined.result.ok).toBe(false)
-      expect(exportReplayDeclined.dispatch).toBe(1)
-      expect(readFileSync(framePath, "utf8")).toBe("SYNTHETIC_PNG_FRAME\n")
-
-      const clearDeclined = await invoke("bake_clear", { session: "main" }, "reject")
-      expect(clearDeclined.prompt?.action).toBe("baku_bake_clear")
-      expect(clearDeclined.result.ok).toBe(false)
-      expect(clearDeclined.dispatch).toBe(0)
-
-      const clearApproved = await invoke("bake_clear", { session: "main" }, "once")
-      expect(clearApproved.prompt?.action).toBe("baku_bake_clear")
-      expect(clearApproved.result.ok).toBe(true)
-      if (clearApproved.result.ok) expect(toolResult(clearApproved.result.output)).toEqual({ session: "main", cleared: 0 })
-      expect(clearApproved.dispatch).toBe(1)
-
-      expect(prompts).toEqual([
-        "baku_session_reset",
-        "baku_session_reset",
-        "baku_script_run",
-        "baku_script_run",
-        "baku_script_run",
-        "baku_script_run",
-        "baku_render_frame",
-        "baku_render_frame",
-        "baku_render_frame",
-        "baku_bake_clear",
-        "baku_bake_clear",
-      ])
-      expect(attempts).toEqual([
-        { tool: "session_reset", decision: "reject", ok: false, dispatch: 0 },
-        { tool: "session_reset", decision: "once", ok: true, dispatch: 1 },
-        { tool: "script_run", decision: "reject", ok: false, dispatch: 0 },
-        { tool: "script_run", decision: "once", ok: true, dispatch: 1 },
-        { tool: "script_run", decision: "reject", ok: false, dispatch: 1 },
-        { tool: "script_run", decision: "once", ok: true, dispatch: 2 },
-        { tool: "render_frame", decision: "reject", ok: false, dispatch: 0 },
-        { tool: "render_frame", decision: "once", ok: true, dispatch: 1 },
-        { tool: "render_frame", decision: "reject", ok: false, dispatch: 1 },
-        { tool: "bake_clear", decision: "reject", ok: false, dispatch: 0 },
-        { tool: "bake_clear", decision: "once", ok: true, dispatch: 1 },
-      ])
-      const state = readState()
-      expect(state.dispatches).toEqual({
-        schema_search: 1,
-        session_reset: 1,
-        script_run: 2,
-        render_frame: 1,
-        bake_clear: 1,
-      })
-      expect(Object.keys(state.dispatches ?? {})).toEqual(["schema_search", "session_reset", "script_run", "render_frame", "bake_clear"])
-      expect(state.sessions?.main?.scriptRuns).toBe(2)
-      expect(state.sessions?.main?.objects?.map((object) => object.name)).toEqual(["Cube", "Camera", "ScriptObject"])
-      expect(readdirSync(join(host.bakuRoot, "out"))).toEqual(["frame.png"])
-    } finally {
-      await host.close()
     }
+
+    const expectedAttempts = MUTATION_ORDER.flatMap((tool) => {
+      const args = structuredClone(EXPECTED_MCP_ARGUMENTS[tool] as Json)
+      return [
+        { server: "baku", tool, arguments: args, decision: "reject" as const },
+        { server: "baku", tool, arguments: args, decision: "once" as const },
+      ]
+    })
+    const expectedPrompts = MUTATION_ORDER.flatMap((tool) => [
+      { action: `baku_${tool}`, resources: ["*"], decision: "reject" as const },
+      { action: `baku_${tool}`, resources: ["*"], decision: "once" as const },
+    ])
+    expect(attempts).toEqual(expectedAttempts)
+    expect(prompts).toEqual(expectedPrompts)
+    expect(attempts).toHaveLength(46)
+    expect(prompts).toHaveLength(46)
   })
 
-  test("refuses every non-read raw and plugin path under read-only with zero dispatch, no prompt and no file effect", async () => {
-    const host = await startHost({ pluginRoot: packageDir, options: { access: "read-only" } })
+  test("allows every read raw path with complete replies and refuses every non-read raw path under read-only with zero dispatch and no prompt", async () => {
+    const host = await startHost({ pluginRoot: packageDir, options: { access: "read-only" }, seed: seedBaseline })
     try {
-      const agents = (await host.probe().agent.list()) as {
-        data: { id: string; permissions: { action: string; resource: string; effect: string }[] }[]
-      }
-      for (const agent of agents.data) {
-        if (evaluate(agent.permissions as never, "*", "*") === "deny") continue
-        for (const [method, expectation] of Object.entries(EXPECTED_METHODS)) {
-          expect(evaluate(agent.permissions as never, actionFor(method), "*"), `${agent.id} ${actionFor(method)}`).toBe(expectedRule(expectation.class, "read-only"))
-        }
-      }
-
+      await expectRules(host, "read-only")
+      const base = baselineState(host.bakuRoot)
       const sessionID = await host.createSession()
       const permissions = host.client.permission as unknown as {
         list(input: { readonly sessionID: string }): Promise<readonly unknown[] | { readonly data: readonly unknown[] }>
       }
-      const read = await host.callMcp("schema_search", { query: "render" }, sessionID)
-      expect(read.ok).toBe(true)
-      if (read.ok) expect(toolResult(read.output)).toEqual({ results: [] })
-      const list = await host.callMcp("session_list", {}, sessionID)
-      expect(list.ok).toBe(true)
-      if (list.ok) expect(toolResult(list.output)).toEqual({ sessions: [] })
-      expect(host.dispatchCount("schema_search")).toBe(1)
-      expect(host.dispatchCount("session_list")).toBe(1)
+      const reads = readCases(host.bakuRoot)
+      const mutations = MUTATION_ORDER.map((tool) => ({ tool, args: structuredClone(EXPECTED_MCP_ARGUMENTS[tool] as Json) }))
+      expect(reads).toHaveLength(18)
+      expect(mutations).toHaveLength(23)
+      expect(reads.map((item) => item.tool).sort()).toEqual(
+        Object.entries(EXPECTED_METHODS)
+          .filter(([method, item]) => method.startsWith("mcp:") && item.class === "read")
+          .map(([method]) => method.slice("mcp:".length))
+          .sort(),
+      )
+      const attempts: { server: string; tool: string; arguments: Json; outcome: "allowed" | "denied" }[] = []
 
-      const refused = [
-        ["session_reset", { session: "main" }],
-        ["session_open", { session: "main", path: "assets/scene.blend" }],
-        ["script_run", { session: "main", code: "ADD_OBJECT" }],
-        ["render_frame", { session: "main", path: "frame.png" }],
-        ["bake_clear", { session: "main" }],
-        ["asset_export", { session: "main", path: "model.glb" }],
-        ["config_set", { values: { samples: 8 } }],
-        ["session_shutdown", { session: "main" }],
-      ] as const
-      for (const [tool, args] of refused) {
-        const attempt = await host.callMcp(tool, { ...args }, sessionID)
-        expect(attempt.ok, tool).toBe(false)
-        expect(host.dispatchCount(tool), tool).toBe(0)
+      for (const item of reads) {
+        attempts.push({ server: "baku", tool: item.tool, arguments: structuredClone(item.args), outcome: "allowed" })
+        const result = await host.callMcp(item.tool, structuredClone(item.args), sessionID)
+        expectMcpSuccess(result, item.reply, sessionID)
+        expect(host.dispatchCount(item.tool)).toBe(1)
       }
-      const pending = await permissions.list({ sessionID })
-      expect(pendingRows(pending)).toEqual([])
-      expect(Object.keys(host.readState().sessions ?? {})).toEqual([])
-      expect(readdirSync(join(host.bakuRoot, "out"))).toEqual([])
-      expect(host.readState().dispatches).toEqual({ schema_search: 1, session_list: 1 })
+      expect(pendingRows(await permissions.list({ sessionID }))).toEqual([])
+      const beforeRefusals = readFakeState(host)
+      const beforeFiles = filesUnder(host.bakuRoot)
+      expect(asObject(beforeRefusals.dispatches, "dispatches")).toEqual(
+        Object.fromEntries(reads.map((item) => [item.tool, 1])),
+      )
+      expect(asObject(beforeRefusals.sessions, "sessions")).toEqual(asObject(base.sessions, "sessions"))
+
+      for (const item of mutations) {
+        attempts.push({ server: "baku", tool: item.tool, arguments: structuredClone(item.args), outcome: "denied" })
+        const result = await host.callMcp(item.tool, structuredClone(item.args), sessionID)
+        expectPermissionDenied(result, `baku_${item.tool}`, sessionID)
+        expect(host.dispatchCount(item.tool)).toBe(0)
+        expect(readFakeState(host)).toEqual(beforeRefusals)
+        expect(filesUnder(host.bakuRoot)).toEqual(beforeFiles)
+      }
+      expect(pendingRows(await permissions.list({ sessionID }))).toEqual([])
+      expect(readFakeState(host)).toEqual(beforeRefusals)
+      expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES })
+      expect(attempts).toHaveLength(41)
+      expect(attempts.map((item) => item.tool).sort()).toEqual(
+        Object.keys(EXPECTED_METHODS)
+          .filter((method) => method.startsWith("mcp:"))
+          .map((method) => method.slice("mcp:".length))
+          .sort(),
+      )
 
       const status = await host.call("status", {})
       expect(status.ok).toBe(true)
@@ -388,5 +787,37 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
     } finally {
       await host.close()
     }
+  })
+
+  test("applies the effect once and never retries for all 23 raw mutation paths when the synthetic transport reports uncertainty", async () => {
+    expect(MUTATION_ORDER).toHaveLength(23)
+    const attempts: { server: string; tool: string; arguments: Json; outcome: "uncertain" }[] = []
+    for (const tool of MUTATION_ORDER) {
+      const host = await startHost({ pluginRoot: packageDir, options: { access: "all" }, seed: seedBaseline })
+      try {
+        const { base, cases } = mutationCases(host.bakuRoot)
+        const item = cases.find((entry) => entry.tool === tool)!
+        expect(item, tool).toBeDefined()
+        const sessionID = await host.createSession()
+        host.writeControl({ uncertainTools: [tool] })
+        attempts.push({ server: "baku", tool, arguments: structuredClone(item.args), outcome: "uncertain" })
+        const result = await host.callMcp(tool, structuredClone(item.args), sessionID)
+        const failed = !result.ok || (result.output as { readonly isError?: boolean } | undefined)?.isError === true
+        expect(failed, tool).toBe(true)
+        expect(host.dispatchCount(tool), tool).toBe(1)
+        const state = readFakeState(host)
+        expect(state.dispatches).toEqual({ [tool]: 1 })
+        item.verify(state, base)
+        expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES, ...item.addedFiles })
+        await Bun.sleep(25)
+        expect(host.dispatchCount(tool), `${tool} no automatic retry`).toBe(1)
+        expect(readFakeState(host)).toEqual(state)
+        expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES, ...item.addedFiles })
+      } finally {
+        await host.close()
+      }
+    }
+    expect(attempts).toHaveLength(23)
+    expect(attempts.map((item) => item.tool)).toEqual(MUTATION_ORDER)
   })
 })

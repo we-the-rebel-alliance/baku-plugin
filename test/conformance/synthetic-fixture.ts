@@ -100,6 +100,50 @@ function sessionNameArg(args: JsonObject, key = "session"): string {
   return value
 }
 
+function validateCameraPoints(value: unknown): void {
+  if (!Array.isArray(value)) throw fail("INPUT_INVALID", "points must be an array", "Pass an array of { world, pixel } or { object, pixel } points.")
+  for (const [index, point] of value.entries()) {
+    if (!plain(point)) throw fail("INPUT_INVALID", `points[${index}] must be an object`, "Pass a world or object point with a pixel.")
+    for (const key of Object.keys(point)) {
+      if (key !== "world" && key !== "object" && key !== "pixel") {
+        throw fail("INPUT_INVALID", `points[${index}] does not accept field ${JSON.stringify(key)}`, "Pass only world, object and pixel.")
+      }
+    }
+    const hasWorld = Object.hasOwn(point, "world")
+    const hasObject = Object.hasOwn(point, "object")
+    if (hasWorld === hasObject) throw fail("INPUT_INVALID", `points[${index}] needs exactly one of world or object`, "Pass a world point or an object point.")
+    if (hasWorld) {
+      const world = point.world
+      if (!Array.isArray(world) || world.length !== 3 || world.some((coordinate) => typeof coordinate !== "number" || !Number.isFinite(coordinate))) {
+        throw fail("INPUT_INVALID", `points[${index}].world must be three finite numbers`, "Pass [x, y, z].")
+      }
+    }
+    if (hasObject && (typeof point.object !== "string" || point.object.trim() === "")) {
+      throw fail("INPUT_INVALID", `points[${index}].object must be a non-empty string`, "Pass an object name.")
+    }
+    const pixel = point.pixel
+    if (!Array.isArray(pixel) || pixel.length !== 2 || pixel.some((coordinate) => typeof coordinate !== "number" || !Number.isFinite(coordinate))) {
+      throw fail("INPUT_INVALID", `points[${index}].pixel must be two finite numbers`, "Pass [x, y] pixel coordinates.")
+    }
+  }
+}
+
+function validateContactSheetViews(value: unknown): number {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw fail("INPUT_INVALID", "views must be a non-empty array", "Pass at least one labelled view.")
+  }
+  for (const [index, view] of value.entries()) {
+    if (!plain(view)) throw fail("INPUT_INVALID", `views[${index}] must be an object`, "Pass a { label } view.")
+    for (const key of Object.keys(view)) {
+      if (key !== "label") throw fail("INPUT_INVALID", `views[${index}] does not accept field ${JSON.stringify(key)}`, "Pass only the exact label field.")
+    }
+    if (typeof view.label !== "string" || view.label.trim() === "") {
+      throw fail("INPUT_INVALID", `views[${index}].label must be a non-empty string`, "Pass a non-empty view label.")
+    }
+  }
+  return value.length
+}
+
 function safeRelativePath(value: string, label: string, allowDot = false): string {
   if (value.startsWith("/") || value.includes("\\") || value.includes("\0")) {
     throw fail("PATH_REFUSED", `${label} is not a confined relative path`, "Use a relative path under its synthetic workspace scope.")
@@ -581,8 +625,8 @@ export function bakuAnswerAsk(ask: SyntheticAsk): SyntheticAskDecision {
     throw new Error(`INPUT_INVALID: the Baku fixture answers only declared baku actions, not ${String(action)}. Next step: ask a declared Baku action.`)
   }
   const resources = ask.resources
-  if (!Array.isArray(resources) || resources.length === 0 || resources.some((resource) => typeof resource !== "string" || resource.trim() === "")) {
-    throw new Error("INPUT_INVALID: a Baku ask must list non-empty string resources. Next step: fix the permission ask.")
+  if (!Array.isArray(resources) || resources.length !== 1 || resources[0] !== "*") {
+    throw new Error('INPUT_INVALID: a Baku ask must target only the wildcard resource ["*"]. Next step: fix the permission ask action and resource.')
   }
   const probe = ask.probe
   if (typeof probe !== "string" || !ASK_PROBES.has(probe)) {
@@ -820,7 +864,7 @@ function callReadOrMutate(tool: string, args: JsonObject, state: JsonObject, con
     case "camera_fit": {
       checkArgs(tool, args, ["session", "points", "apply"], ["session", "points"])
       const name = sessionNameArg(args)
-      if (!Array.isArray(args.points)) throw fail("INPUT_INVALID", "points must be an array", "Pass an array of points.")
+      validateCameraPoints(args.points)
       const apply = Object.hasOwn(args, "apply") ? booleanArg(args, "apply") : false
       const session = stateSession(state, name)
       session.cameraFits = Number(session.cameraFits ?? 0) + 1
@@ -859,23 +903,13 @@ function callReadOrMutate(tool: string, args: JsonObject, state: JsonObject, con
       return { session: name, snapshot, restored: true }
     }
     case "script_run": {
-      checkArgs(tool, args, ["session", "code", "path", "text", "rollback"], ["session"])
+      checkArgs(tool, args, ["session", "code"], ["session", "code"])
       const name = sessionNameArg(args)
+      const code = stringArg(args, "code")
+      if (code !== "ADD_OBJECT") {
+        throw fail("INPUT_INVALID", `script_run accepts only the exact synthetic code ADD_OBJECT, not ${JSON.stringify(code)}`, 'Pass {"session":"main","code":"ADD_OBJECT"}.')
+      }
       const session = stateSession(state, name)
-      const code = optionalStringArg(args, "code")
-      const text = optionalStringArg(args, "text")
-      const path = optionalStringArg(args, "path")
-      if (code === undefined && text === undefined && path === undefined) {
-        throw fail("INPUT_INVALID", "script_run needs code, path or text", "Pass inline code or an asset path.")
-      }
-      if (path !== undefined) {
-        const target = safeRelativePath(path, "script path")
-        if (typeof stateWorkspaceFiles(state)[target] !== "string") throw fail("INPUT_INVALID", "the script path does not exist", "Pass an existing script under the synthetic workspace.")
-      }
-      if (Object.hasOwn(args, "rollback")) booleanArg(args, "rollback")
-      if (code?.includes("FAIL")) {
-        throw fail("SCRIPT_FAILED", "the synthetic script failed and left the session unchanged", "Fix the script, then run it again.")
-      }
       const objects = session.objects as string[]
       if (!objects.includes("ScriptObject")) objects.push("ScriptObject")
       session.scripts = Number(session.scripts ?? 0) + 1
@@ -894,15 +928,12 @@ function callReadOrMutate(tool: string, args: JsonObject, state: JsonObject, con
     case "render_contact_sheet": {
       checkArgs(tool, args, ["session", "path", "views"])
       const name = sessionNameArg(args)
-      stateSession(state, name)
       const destination = outputDestination(stringArg(args, "path"))
-      const views = args.views
-      if (!Array.isArray(views) || views.length === 0 || views.some((view) => !plain(view) || typeof view.label !== "string" || view.label.trim() === "")) {
-        throw fail("INPUT_INVALID", "views must be a non-empty array of objects with a non-empty label", "Pass at least one labelled view.")
-      }
-      stateOutputs(state)[destination] = { session: name, kind: "contact_sheet", views: views.length }
+      const views = validateContactSheetViews(args.views)
+      stateSession(state, name)
+      stateOutputs(state)[destination] = { session: name, kind: "contact_sheet", views }
       recordMutation(context, tool, destination)
-      return { session: name, path: destination, kind: "contact_sheet", views: views.length }
+      return { session: name, path: destination, kind: "contact_sheet", views }
     }
     case "render_sequence": {
       checkArgs(tool, args, ["session", "path"])

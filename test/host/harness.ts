@@ -31,6 +31,7 @@ export async function startHost(
     readonly expectTools?: boolean
     readonly useFakeBinary?: boolean
     readonly pluginRoot?: string
+    readonly seed?: (paths: { readonly bakuState: string; readonly bakuRoot: string }) => void
   } = {},
 ) {
   const loadedPlugin =
@@ -43,6 +44,7 @@ export async function startHost(
   const bakuRoot = join(bakuState, "workspace")
   for (const dir of [work, bakuState, join(bakuRoot, "assets"), join(bakuRoot, "out")]) mkdirSync(dir, { recursive: true })
   writeFileSync(join(bakuState, "control.json"), JSON.stringify({ root: bakuRoot }))
+  input.seed?.({ bakuState, bakuRoot })
   const binaryOptions = input.useFakeBinary === false ? {} : { path: fakePath, verifyBinary: false, runtimeDir: bakuState }
   const hostRegistration = createHostRegistration({
     authenticateInvocation: (request) => ({ sessionID: request.claimedSessionID, agent: "build", consumer: "build", messageID: "msg_host_test_rpc" }),
