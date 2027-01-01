@@ -1,6 +1,6 @@
 import "./isolate.js"
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { join, relative, sep } from "node:path"
@@ -12,6 +12,7 @@ import { EXPECTED_MCP_ARGUMENTS, EXPECTED_METHODS, EXPECTED_PLUGIN, EXPECTED_VER
 const repo = fileURLToPath(new URL("../../", import.meta.url))
 const work = mkdtempSync(join(repo, "test", ".packed-fixture-"))
 const packageDir = join(work, "package")
+const fakeBinary = join(repo, "test", "fixtures", "fake-baku.mjs")
 
 setDefaultTimeout(180_000)
 
@@ -141,6 +142,34 @@ function readFakeState(host: Host): Json {
   return JSON.parse(readFileSync(join(host.bakuState, "state.json"), "utf8")) as Json
 }
 
+interface ObservedTransportCall {
+  readonly method: unknown
+  readonly params: Json
+  readonly name: unknown
+  readonly arguments: unknown
+}
+
+function observedTransport(host: Host): readonly ObservedTransportCall[] {
+  const path = join(host.bakuState, "calls.jsonl")
+  if (!existsSync(path)) return []
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const raw = JSON.parse(line) as Json
+      const params = asObject(raw.params, "raw transport params")
+      return { method: raw.method, params, name: params.name, arguments: params.arguments }
+    })
+}
+
+function expectTransportCalls(
+  observed: readonly ObservedTransportCall[],
+  expected: readonly { readonly name: string; readonly arguments: Json }[],
+): void {
+  expect(observed.every((call) => call.method === "tools/call")).toBe(true)
+  expect(observed.map((call) => ({ name: call.name, arguments: call.arguments }))).toEqual([...expected])
+}
+
 function filesUnder(base: string): Record<string, string> {
   const found: Record<string, string> = {}
   if (!existsSync(base)) return found
@@ -195,6 +224,22 @@ function expectPermissionDenied(result: { ok: boolean; code?: string; message?: 
     ok: false,
     code: "ForbiddenError",
     message: `Permission denied: ${action}`,
+    sessionID,
+  })
+}
+
+function expectUncertainResult(result: { ok: boolean; code?: string; message?: string; output?: unknown; sessionID: string }, tool: string, sessionID: string): void {
+  expect(result).toEqual({
+    ok: true,
+    output: {
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: `MCP tool "${tool}" on server "baku" failed: UNCERTAIN: ${tool} applied its effect but the synthetic response was lost. Next step: Reconcile provider state before starting a new attempt.`,
+        },
+      ],
+    },
     sessionID,
   })
 }
@@ -624,26 +669,82 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
       const report = await host.call("report", {})
       expect(report.ok).toBe(true)
       if (report.ok) {
-        expect(report.output).toMatchObject({
+        expect(report.output).toEqual({
           version: EXPECTED_VERSION,
           state: "connected",
+          host: { version: "2.6.7", range: "2.6.7", tested: false },
+          accessMode: "all",
+          access: { ask: 0, off: 0, run: 41 },
+          binary: { path: fakeBinary, version: "0.7.5", source: "option", verified: false, tested: true, supported: true },
+          source: { type: "plugin", command: `${join(packageDir, "bin", "mcp.mjs")} ${fakeBinary} mcp --session main` },
           tools: 43,
           unknownCount: 0,
           unknownTools: [],
-          accessMode: "all",
-          unguardedAgents: [],
+          blenderVersion: null,
+          daemons: 0,
+          gpu: { enabled: null, backend: null, cyclesDevice: null, reason: null },
           problems: [],
+          unguardedAgents: [],
+          nextStep: "Nothing to do.",
         })
       }
+
+      const rawSession = await host.createSession()
+      const extraArgs = { query: "render", extra: null, nested: [null, { value: null }] }
+      const extraResult = await host.callMcp("schema_search", extraArgs, rawSession)
+      expectMcpSuccess(extraResult, { results: [] }, rawSession)
+      expect(host.dispatchCount("schema_search")).toBe(1)
+      const beforeRejected = readFakeState(host)
+      const rejectedArgs = { session: "bad", run_scripts: true, extra: null, nested: [null, { value: null }] }
+      const rejectedResult = await host.callMcp("session_open", rejectedArgs, rawSession)
+      expect(rejectedResult.ok).toBe(true)
+      if (rejectedResult.ok) {
+        const output = asObject(rejectedResult.output, "rejected MCP output")
+        expect(output.isError).toBe(true)
+        expect(output.content).toEqual([{ type: "text", text: expect.stringContaining("INPUT_INVALID") }])
+      }
+      expect(host.dispatchCount("session_open")).toBe(1)
+      expect(asObject(readFakeState(host).sessions, "sessions")).toEqual({})
+      expectTransportCalls(observedTransport(host), [
+        { name: "schema_search", arguments: extraArgs },
+        { name: "session_open", arguments: rejectedArgs },
+      ])
+      expect(readFakeState(host).dispatches).toEqual({ schema_search: 1, session_open: 1 })
+      expect(Object.keys(asObject(beforeRejected.dispatches, "dispatches"))).toEqual(["schema_search"])
     } finally {
       await host.close()
     }
   })
 
+  test("writes complete raw arguments to the synthetic transport log before validation, including unknown and rejected calls", () => {
+    const rawState = join(work, "raw-state")
+    const rawRoot = join(work, "raw-workspace")
+    mkdirSync(rawState, { recursive: true })
+    mkdirSync(rawRoot, { recursive: true })
+    const firstArgs = { query: "render", extra: null, nested: [null, { value: null }] }
+    const unknownArgs = { extra: null, nested: [null, { value: null }] }
+    const input = `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "schema_search", arguments: firstArgs } })}\n${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "missing_tool", arguments: unknownArgs } })}\n`
+    const result = spawnSync(process.execPath, [fakeBinary, "mcp"], {
+      cwd: rawRoot,
+      env: { ...process.env, BAKU_RUNTIME_DIR: rawState, BAKU_FAKE_ROOT: rawRoot },
+      input,
+      encoding: "utf8",
+    })
+    expect(result.status, result.stderr).toBe(0)
+    const lines = readFileSync(join(rawState, "calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as Json)
+    expect(lines).toEqual([
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "schema_search", arguments: firstArgs } },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "missing_tool", arguments: unknownArgs } },
+    ])
+    const state = JSON.parse(readFileSync(join(rawState, "state.json"), "utf8")) as Json
+    expect(state.dispatches).toEqual({ schema_search: 1 })
+    expect(asObject(state.sessions, "sessions")).toEqual({})
+  })
+
   test("asks freshly for all 23 raw mutations under ask-changes, proves the exact action and resource, zero dispatch before a scoped decision, complete replies, sibling state and no cached approval", async () => {
     expect(MUTATION_ORDER).toHaveLength(23)
-    const attempts: { server: string; tool: string; arguments: Json; decision: "once" | "reject" }[] = []
     const prompts: { action: string; resources: string[]; decision: "once" | "reject" }[] = []
+    const transportCalls: { name: string; arguments: Json }[] = []
 
     for (const [index, tool] of MUTATION_ORDER.entries()) {
       const host = await startHost({ pluginRoot: packageDir, options: { access: "ask-changes" }, seed: seedBaseline })
@@ -659,10 +760,9 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         }
 
         const attempt = async (args: Json, decision: "once" | "reject") => {
-          const request = { server: "baku", tool, arguments: structuredClone(args), decision }
-          attempts.push(request)
           const beforeState = readFakeState(host)
           const beforeFiles = filesUnder(host.bakuRoot)
+          const beforeTransport = observedTransport(host)
           const call = host.callMcp(tool, structuredClone(args), sessionID)
           const foundPrompt = await host.waitPermission(sessionID)
           const prompt = foundPrompt as
@@ -679,7 +779,8 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
           expect(prompt!.sessionID).toBe(sessionID)
           expect(readFakeState(host)).toEqual(beforeState)
           expect(filesUnder(host.bakuRoot)).toEqual(beforeFiles)
-          expect(host.dispatchCount(tool)).toBe(0)
+          expect(host.dispatchCount(tool)).toBe((beforeState.dispatches as Record<string, number> | undefined)?.[tool] ?? 0)
+          expect(observedTransport(host)).toEqual(beforeTransport)
           prompts.push({ action: prompt!.action, resources: [...prompt!.resources], decision })
           await host.replyPermission(sessionID, prompt!.id, decision)
           const result = await call
@@ -691,6 +792,7 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         expect(readFakeState(host)).toEqual(base)
         expect(filesUnder(host.bakuRoot)).toEqual(BASELINE_FILES)
         expect(host.dispatchCount(tool)).toBe(0)
+        expect(observedTransport(host)).toEqual([])
 
         const approved = await attempt(item.args, "once")
         expectMcpSuccess(approved.result, item.reply, sessionID)
@@ -699,27 +801,32 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         expect(Object.keys(asObject(state.dispatches, "dispatches"))).toEqual([tool])
         item.verify(state, base)
         expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES, ...item.addedFiles })
+        const approvedTransport = observedTransport(host)
+        expectTransportCalls(approvedTransport, [{ name: tool, arguments: item.args }])
+        transportCalls.push(...approvedTransport.map((call) => ({ name: call.name as string, arguments: call.arguments as Json })))
+
+        const refreshedDeclined = await attempt(item.args, "reject")
+        expectDeclined(refreshedDeclined.result, sessionID)
+        expect(readFakeState(host)).toEqual(state)
+        expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES, ...item.addedFiles })
+        expect(host.dispatchCount(tool)).toBe(1)
+        expectTransportCalls(observedTransport(host), [{ name: tool, arguments: item.args }])
         expect(pendingRows(await permissions.list({ sessionID }))).toEqual([])
       } finally {
         await host.close()
       }
     }
 
-    const expectedAttempts = MUTATION_ORDER.flatMap((tool) => {
-      const args = structuredClone(EXPECTED_MCP_ARGUMENTS[tool] as Json)
-      return [
-        { server: "baku", tool, arguments: args, decision: "reject" as const },
-        { server: "baku", tool, arguments: args, decision: "once" as const },
-      ]
-    })
     const expectedPrompts = MUTATION_ORDER.flatMap((tool) => [
       { action: `baku_${tool}`, resources: ["*"], decision: "reject" as const },
       { action: `baku_${tool}`, resources: ["*"], decision: "once" as const },
+      { action: `baku_${tool}`, resources: ["*"], decision: "reject" as const },
     ])
-    expect(attempts).toEqual(expectedAttempts)
+    const expectedTransport = MUTATION_ORDER.map((tool) => ({ name: tool, arguments: structuredClone(EXPECTED_MCP_ARGUMENTS[tool] as Json) }))
     expect(prompts).toEqual(expectedPrompts)
-    expect(attempts).toHaveLength(46)
-    expect(prompts).toHaveLength(46)
+    expect(prompts).toHaveLength(69)
+    expect(transportCalls).toEqual(expectedTransport)
+    expect(transportCalls).toHaveLength(23)
   })
 
   test("allows every read raw path with complete replies and refuses every non-read raw path under read-only with zero dispatch and no prompt", async () => {
@@ -741,39 +848,59 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
           .map(([method]) => method.slice("mcp:".length))
           .sort(),
       )
-      const attempts: { server: string; tool: string; arguments: Json; outcome: "allowed" | "denied" }[] = []
-
+      const expectedState = structuredClone(base)
+      expectedState.dispatches = {}
+      const expectedDispatches = expectedState.dispatches as Record<string, number>
       for (const item of reads) {
-        attempts.push({ server: "baku", tool: item.tool, arguments: structuredClone(item.args), outcome: "allowed" })
+        expectedDispatches[item.tool] = 1
         const result = await host.callMcp(item.tool, structuredClone(item.args), sessionID)
         expectMcpSuccess(result, item.reply, sessionID)
         expect(host.dispatchCount(item.tool)).toBe(1)
+        expect(readFakeState(host)).toEqual(expectedState)
+        expect(filesUnder(host.bakuRoot)).toEqual(BASELINE_FILES)
+        const observed = observedTransport(host)
+        const latest = observed.at(-1)
+        expect(latest?.name).toBe(item.tool)
+        expect(latest?.arguments).toEqual(item.args)
       }
       expect(pendingRows(await permissions.list({ sessionID }))).toEqual([])
+      const observedReads = observedTransport(host)
+      expectTransportCalls(
+        observedReads,
+        reads.map((item) => ({ name: item.tool, arguments: item.args })),
+      )
       const beforeRefusals = readFakeState(host)
       const beforeFiles = filesUnder(host.bakuRoot)
+      expect(beforeRefusals).toEqual(expectedState)
       expect(asObject(beforeRefusals.dispatches, "dispatches")).toEqual(
         Object.fromEntries(reads.map((item) => [item.tool, 1])),
       )
       expect(asObject(beforeRefusals.sessions, "sessions")).toEqual(asObject(base.sessions, "sessions"))
+      expect(asObject(beforeRefusals.jobs, "jobs")).toEqual(asObject(base.jobs, "jobs"))
+      expect(asObject(beforeRefusals.config, "config")).toEqual(asObject(base.config, "config"))
+      expect(asObject(beforeRefusals.tasks, "tasks")).toEqual(asObject(base.tasks, "tasks"))
 
       for (const item of mutations) {
-        attempts.push({ server: "baku", tool: item.tool, arguments: structuredClone(item.args), outcome: "denied" })
         const result = await host.callMcp(item.tool, structuredClone(item.args), sessionID)
         expectPermissionDenied(result, `baku_${item.tool}`, sessionID)
         expect(host.dispatchCount(item.tool)).toBe(0)
         expect(readFakeState(host)).toEqual(beforeRefusals)
         expect(filesUnder(host.bakuRoot)).toEqual(beforeFiles)
+        expectTransportCalls(
+          observedTransport(host),
+          reads.map((read) => ({ name: read.tool, arguments: read.args })),
+        )
       }
       expect(pendingRows(await permissions.list({ sessionID }))).toEqual([])
       expect(readFakeState(host)).toEqual(beforeRefusals)
       expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES })
-      expect(attempts).toHaveLength(41)
-      expect(attempts.map((item) => item.tool).sort()).toEqual(
+      expect(observedTransport(host)).toHaveLength(18)
+      expect(observedTransport(host).map((item) => item.name).sort()).toEqual(
         Object.keys(EXPECTED_METHODS)
           .filter((method) => method.startsWith("mcp:"))
           .map((method) => method.slice("mcp:".length))
-          .sort(),
+          .sort()
+          .filter((tool) => !MUTATION_ORDER.includes(tool)),
       )
 
       const status = await host.call("status", {})
@@ -791,7 +918,7 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
 
   test("applies the effect once and never retries for all 23 raw mutation paths when the synthetic transport reports uncertainty", async () => {
     expect(MUTATION_ORDER).toHaveLength(23)
-    const attempts: { server: string; tool: string; arguments: Json; outcome: "uncertain" }[] = []
+    const transportCalls: { name: string; arguments: Json }[] = []
     for (const tool of MUTATION_ORDER) {
       const host = await startHost({ pluginRoot: packageDir, options: { access: "all" }, seed: seedBaseline })
       try {
@@ -800,24 +927,28 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         expect(item, tool).toBeDefined()
         const sessionID = await host.createSession()
         host.writeControl({ uncertainTools: [tool] })
-        attempts.push({ server: "baku", tool, arguments: structuredClone(item.args), outcome: "uncertain" })
         const result = await host.callMcp(tool, structuredClone(item.args), sessionID)
-        const failed = !result.ok || (result.output as { readonly isError?: boolean } | undefined)?.isError === true
-        expect(failed, tool).toBe(true)
+        expectUncertainResult(result, tool, sessionID)
         expect(host.dispatchCount(tool), tool).toBe(1)
         const state = readFakeState(host)
         expect(state.dispatches).toEqual({ [tool]: 1 })
         item.verify(state, base)
         expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES, ...item.addedFiles })
+        const observed = observedTransport(host)
+        expectTransportCalls(observed, [{ name: tool, arguments: item.args }])
+        transportCalls.push(...observed.map((call) => ({ name: call.name as string, arguments: call.arguments as Json })))
         await Bun.sleep(25)
         expect(host.dispatchCount(tool), `${tool} no automatic retry`).toBe(1)
         expect(readFakeState(host)).toEqual(state)
         expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES, ...item.addedFiles })
+        expectTransportCalls(observedTransport(host), [{ name: tool, arguments: item.args }])
       } finally {
         await host.close()
       }
     }
-    expect(attempts).toHaveLength(23)
-    expect(attempts.map((item) => item.tool)).toEqual(MUTATION_ORDER)
+    expect(transportCalls).toEqual(
+      MUTATION_ORDER.map((tool) => ({ name: tool, arguments: structuredClone(EXPECTED_MCP_ARGUMENTS[tool] as Json) })),
+    )
+    expect(transportCalls).toHaveLength(23)
   })
 })

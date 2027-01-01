@@ -561,46 +561,137 @@ interface ExtendedBakuFixtureSpec extends SyntheticProviderFixtureSpec {
   readonly mcpStatus?: Readonly<Record<string, BakuFixtureMcpStatus>> | undefined
 }
 
-function checkOptions(value: unknown, where: string): void {
-  if (!plain(value)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where} must be an object`)
-  for (const [key, item] of Object.entries(value)) {
-    if (RESERVED_OPTIONS.has(key)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where}.${key} is reserved and cannot be supplied by the fixture`)
-    if (FORBIDDEN_KEYS.has(key)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where}.${key} is a forbidden key`)
-    if (plain(item)) checkOptions(item, `${where}.${key}`)
-    if (Array.isArray(item)) for (const entry of item) if (plain(entry)) checkOptions(entry, `${where}.${key}`)
-  }
+function fixtureError(code: string, where: string, message: string): Error {
+  return new Error(`${code}: ${where} ${message}. Next step: pass plain enumerable JSON data with data properties only.`)
 }
 
-function checkControls(controls: unknown): BakuFixtureControls {
-  if (!plain(controls)) throw new Error("SYNTHETIC_FIXTURE_INVALID: the fixture controls must be an object")
-  for (const key of Object.keys(controls)) {
-    if (key !== "options" && key !== "mcpStatus") throw new Error(`SYNTHETIC_FIXTURE_INVALID: controls has unknown field ${key}`)
+function isPlainRecord(value: unknown): value is JsonObject {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+function ownDataEntries(value: unknown, where: string, code = "SYNTHETIC_FIXTURE_INVALID"): [string, unknown][] {
+  if (!isPlainRecord(value)) throw fixtureError(code, where, "must be a plain object")
+  const entries: [string, unknown][] = []
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== "string") throw fixtureError(code, where, "must not carry symbol properties")
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || !("value" in descriptor) || descriptor.get !== undefined || descriptor.set !== undefined) {
+      throw fixtureError(code, `${where}.${key}`, "must be a data property, not an accessor")
+    }
+    if (!descriptor.enumerable) throw fixtureError(code, `${where}.${key}`, "must be enumerable")
+    entries.push([key, descriptor.value])
   }
-  if (controls.options !== undefined) checkOptions(controls.options, "options")
-  const mcpStatus = controls.mcpStatus
-  if (mcpStatus !== undefined) {
-    if (!plain(mcpStatus)) throw new Error("SYNTHETIC_FIXTURE_INVALID: mcpStatus must be a map")
-    for (const [name, status] of Object.entries(mcpStatus)) {
-      if (FORBIDDEN_KEYS.has(name)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name} is a forbidden key`)
-      if (!plain(status)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name} must be an object`)
-      for (const key of Object.keys(status)) {
-        if (FORBIDDEN_KEYS.has(key)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name}.${key} is a forbidden key`)
-        if (key !== "status" && key !== "error") throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name} carries an unexpected field`)
-      }
-      const kind = status.status
-      if (kind !== "connected" && kind !== "pending" && kind !== "disabled" && kind !== "failed" && kind !== "needs_auth") {
-        throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name}.status is invalid`)
-      }
-      if (kind === "failed" || kind === "needs_auth") {
-        if (typeof status.error !== "string" || status.error.trim() === "") {
-          throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name}.error is required`)
-        }
-      } else if (Object.keys(status).length !== 1) {
-        throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name} must carry only status`)
+  return entries
+}
+
+function cloneJsonData(
+  value: unknown,
+  where: string,
+  code = "SYNTHETIC_FIXTURE_INVALID",
+  keyCheck?: (key: string, path: string) => void,
+  active = new Set<object>(),
+): unknown {
+  if (value === null) return null
+  const kind = typeof value
+  if (kind === "string" || kind === "boolean") return value
+  if (kind === "number") {
+    if (!Number.isFinite(value)) throw fixtureError(code, where, "must be a finite JSON number")
+    return value
+  }
+  if (kind !== "object") throw fixtureError(code, where, "must be JSON data")
+  if (active.has(value as object)) throw fixtureError(code, where, "must not be cyclic")
+  if (Array.isArray(value)) {
+    if (Object.getPrototypeOf(value) !== Array.prototype) throw fixtureError(code, where, "must be a plain array")
+    const length = value.length
+    for (const key of Reflect.ownKeys(value)) {
+      if (key === "length") continue
+      if (typeof key !== "string" || !/^(0|[1-9][0-9]*)$/.test(key)) throw fixtureError(code, where, "has an unexpected array property")
+      const index = Number(key)
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)
+      if (index >= length || descriptor === undefined || !("value" in descriptor) || descriptor.get !== undefined || descriptor.set !== undefined || !descriptor.enumerable) {
+        throw fixtureError(code, `${where}[${index}]`, "must be an enumerable data element")
       }
     }
+    active.add(value as object)
+    const result: unknown[] = []
+    for (let index = 0; index < length; index += 1) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index))
+      if (descriptor === undefined) throw fixtureError(code, `${where}[${index}]`, "must not be a sparse hole")
+      if (!("value" in descriptor) || descriptor.get !== undefined || descriptor.set !== undefined || !descriptor.enumerable) {
+        throw fixtureError(code, `${where}[${index}]`, "must be an enumerable data element")
+      }
+      result.push(cloneJsonData(descriptor.value, `${where}[${index}]`, code, keyCheck, active))
+    }
+    active.delete(value as object)
+    return result
   }
-  return controls as BakuFixtureControls
+  if (!isPlainRecord(value)) throw fixtureError(code, where, "must be a plain object")
+  active.add(value)
+  const result: JsonObject = {}
+  for (const [key, item] of ownDataEntries(value, where, code)) {
+    if (FORBIDDEN_KEYS.has(key)) throw fixtureError(code, `${where}.${key}`, "is a forbidden key")
+    keyCheck?.(key, `${where}.${key}`)
+    Object.defineProperty(result, key, {
+      value: cloneJsonData(item, `${where}.${key}`, code, keyCheck, active),
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    })
+  }
+  active.delete(value)
+  return result
+}
+
+function checkOptions(value: unknown, where: string): JsonObject {
+  if (!isPlainRecord(value)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where} must be an object`)
+  return cloneJsonData(value, where, "SYNTHETIC_FIXTURE_INVALID", (key, path) => {
+    if (RESERVED_OPTIONS.has(key)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${path} is reserved and cannot be supplied by the fixture`)
+  }) as JsonObject
+}
+
+function checkMcpStatus(value: unknown): Record<string, BakuFixtureMcpStatus> {
+  if (!isPlainRecord(value)) throw new Error("SYNTHETIC_FIXTURE_INVALID: mcpStatus must be a map")
+  const result: Record<string, BakuFixtureMcpStatus> = {}
+  for (const [name, statusValue] of ownDataEntries(value, "mcpStatus")) {
+    if (FORBIDDEN_KEYS.has(name)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name} is a forbidden key`)
+    if (!isPlainRecord(statusValue)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name} must be an object`)
+    const fields = new Map(ownDataEntries(statusValue, `mcpStatus.${name}`))
+    for (const key of fields.keys()) {
+      if (FORBIDDEN_KEYS.has(key)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name}.${key} is a forbidden key`)
+      if (key !== "status" && key !== "error") throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name} carries an unexpected field`)
+    }
+    const kind = fields.get("status")
+    if (kind !== "connected" && kind !== "pending" && kind !== "disabled" && kind !== "failed" && kind !== "needs_auth") {
+      throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name}.status is invalid`)
+    }
+    if (kind === "failed" || kind === "needs_auth") {
+      const error = fields.get("error")
+      if (typeof error !== "string" || error.trim() === "") throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name}.error is required`)
+      result[name] = { status: kind, error }
+    } else {
+      if (fields.size !== 1) throw new Error(`SYNTHETIC_FIXTURE_INVALID: mcpStatus.${name} must carry only status`)
+      result[name] = { status: kind }
+    }
+  }
+  return result
+}
+
+function checkControls(controls: unknown): { readonly options?: JsonObject; readonly mcpStatus?: Record<string, BakuFixtureMcpStatus> } {
+  if (!isPlainRecord(controls)) throw new Error("SYNTHETIC_FIXTURE_INVALID: the fixture controls must be an object")
+  let options: JsonObject | undefined
+  let mcpStatus: Record<string, BakuFixtureMcpStatus> | undefined
+  for (const [key, item] of ownDataEntries(controls, "controls")) {
+    if (key !== "options" && key !== "mcpStatus") throw new Error(`SYNTHETIC_FIXTURE_INVALID: controls has unknown field ${key}`)
+    if (item === undefined) continue
+    if (key === "options") options = checkOptions(item, "options")
+    else mcpStatus = checkMcpStatus(item)
+  }
+  return {
+    ...(options === undefined ? {} : { options }),
+    ...(mcpStatus === undefined ? {} : { mcpStatus }),
+  }
 }
 
 const ASK_ACTIONS = new Set<string>([
@@ -1016,13 +1107,15 @@ function callReadOrMutate(tool: string, args: JsonObject, state: JsonObject, con
     case "config_set": {
       checkArgs(tool, args, ["values"])
       const values = args.values
-      if (!plain(values) || Object.keys(values).length === 0) throw fail("INPUT_INVALID", "values must be a non-empty object", "Pass one or more configuration values.")
-      for (const [key, value] of Object.entries(values)) {
+      if (!isPlainRecord(values)) throw fail("INPUT_INVALID", "values must be a non-empty object", "Pass one or more configuration values.")
+      const cloned = cloneJsonData(values, "config_set.values", "INPUT_INVALID") as JsonObject
+      const keys = Object.keys(cloned)
+      if (keys.length === 0) throw fail("INPUT_INVALID", "values must be a non-empty object", "Pass one or more configuration values.")
+      for (const key of keys) {
         if (key.trim() === "" || FORBIDDEN_KEYS.has(key)) throw fail("INPUT_INVALID", `config key ${JSON.stringify(key)} is invalid`, "Pass clean configuration keys.")
-        if (value === undefined) throw fail("INPUT_INVALID", `config value ${JSON.stringify(key)} is undefined`, "Pass a JSON value.")
       }
       const config = stateConfig(state)
-      for (const [key, value] of Object.entries(values)) config[key] = clone(value)
+      for (const key of keys) config[key] = cloned[key]
       recordMutation(context, tool, "config")
       return { config: clone(config) }
     }
@@ -1054,7 +1147,7 @@ function callReadOrMutate(tool: string, args: JsonObject, state: JsonObject, con
       const key = stringArg(args, "key")
       if (FORBIDDEN_KEYS.has(key)) throw fail("INPUT_INVALID", `key ${JSON.stringify(key)} is forbidden`, "Choose a normal key.")
       if (!Object.hasOwn(args, "value") || args.value === undefined) throw fail("INPUT_INVALID", "put requires a JSON value", "Pass value.")
-      const value = clone(args.value)
+      const value = cloneJsonData(args.value, "put.value", "INPUT_INVALID")
       stateKv(state)[key] = value
       recordMutation(context, tool, key)
       return { key, stored: true }
@@ -1075,6 +1168,109 @@ export function bakuMcpCall(call: SyntheticMcpCall, context: SyntheticProviderCo
   return callReadOrMutate(tool, args, state, context)
 }
 
+function invalidReturned(where: string, message: string): Error {
+  return new Error(`SYNTHETIC_FIXTURE_INVALID: ${where} ${message}. Next step: return the exact recursively frozen public fixture from the supplied factory without accessors or extra fields.`)
+}
+
+function validateFrozenTree(actual: unknown, expected: unknown, where: string, active: Set<object>): void {
+  if (expected === null || typeof expected !== "object") {
+    if (typeof expected === "number") {
+      if (typeof actual !== "number" || !Object.is(actual, expected)) throw invalidReturned(where, "does not match the independent fixture reference")
+      return
+    }
+    if (actual !== expected) throw invalidReturned(where, "does not match the independent fixture reference")
+    return
+  }
+  if (typeof actual !== "object" || actual === null) throw invalidReturned(where, "must be a frozen object or array")
+  if (active.has(actual)) throw invalidReturned(where, "must not be cyclic")
+  if (!Object.isFrozen(actual)) throw invalidReturned(where, "must be recursively frozen")
+  const expectedArray = Array.isArray(expected)
+  if (expectedArray) {
+    if (!Array.isArray(actual) || Object.getPrototypeOf(actual) !== Array.prototype) throw invalidReturned(where, "must be a frozen plain array")
+    const expectedLength = expected.length
+    const keys = Reflect.ownKeys(actual)
+    if (keys.some((key) => typeof key !== "string")) throw invalidReturned(where, "must not carry symbol properties")
+    const expectedKeys = new Set([...Array.from({ length: expectedLength }, (_, index) => String(index)), "length"])
+    if (keys.length !== expectedKeys.size || keys.some((key) => !expectedKeys.has(key as string))) throw invalidReturned(where, "must have the exact expected array keys")
+    const lengthDescriptor = Object.getOwnPropertyDescriptor(actual, "length")
+    if (lengthDescriptor === undefined || !("value" in lengthDescriptor) || lengthDescriptor.value !== expectedLength || lengthDescriptor.writable || lengthDescriptor.configurable || lengthDescriptor.enumerable) {
+      throw invalidReturned(`${where}.length`, "must be a frozen non-enumerable array length")
+    }
+    active.add(actual)
+    for (let index = 0; index < expectedLength; index += 1) {
+      const descriptor = Object.getOwnPropertyDescriptor(actual, String(index))
+      if (descriptor === undefined || !("value" in descriptor) || descriptor.get !== undefined || descriptor.set !== undefined || descriptor.configurable || descriptor.writable || !descriptor.enumerable) {
+        throw invalidReturned(`${where}[${index}]`, "must be an enumerable frozen data element")
+      }
+      validateFrozenTree(descriptor.value, expected[index], `${where}[${index}]`, active)
+    }
+    active.delete(actual)
+    return
+  }
+  if (Array.isArray(actual)) throw invalidReturned(where, "must be a frozen plain object")
+  const prototype = Object.getPrototypeOf(actual)
+  if (prototype !== Object.prototype && prototype !== null) throw invalidReturned(where, "must be a frozen plain object")
+  const expectedRecord = expected as JsonObject
+  const expectedKeys = Object.keys(expectedRecord)
+  const keys = Reflect.ownKeys(actual)
+  if (keys.some((key) => typeof key !== "string")) throw invalidReturned(where, "must not carry symbol properties")
+  const keySet = new Set(keys as string[])
+  if (keys.length !== expectedKeys.length || expectedKeys.some((key) => !keySet.has(key))) throw invalidReturned(where, "must have the exact expected own keys")
+  active.add(actual)
+  for (const key of expectedKeys) {
+    const descriptor = Object.getOwnPropertyDescriptor(actual, key)
+    if (descriptor === undefined || !("value" in descriptor) || descriptor.get !== undefined || descriptor.set !== undefined || descriptor.configurable || descriptor.writable || !descriptor.enumerable) {
+      throw invalidReturned(`${where}.${key}`, "must be an enumerable frozen data property")
+    }
+    validateFrozenTree(descriptor.value, expectedRecord[key], `${where}.${key}`, active)
+  }
+  active.delete(actual)
+}
+
+function validateReturnedFixture(
+  value: unknown,
+  expectedCore: JsonObject,
+  capturedOptions: JsonObject | undefined,
+  capturedMcpStatus: JsonObject | undefined,
+): void {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw invalidReturned("the factory result", "must be a frozen plain fixture object")
+  if (!Object.isFrozen(value)) throw invalidReturned("the factory result", "must be frozen")
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) throw invalidReturned("the factory result", "must be a plain object")
+  const keys = Reflect.ownKeys(value)
+  if (keys.some((key) => typeof key !== "string")) throw invalidReturned("the factory result", "must not carry symbol properties")
+  const coreKeys = Object.keys(expectedCore)
+  const actualKeys = new Set(keys as string[])
+  for (const key of coreKeys) if (!actualKeys.has(key)) throw invalidReturned("the factory result", `is missing ${key}`)
+  for (const key of actualKeys) {
+    if (!coreKeys.includes(key) && key !== "options" && key !== "mcpStatus") throw invalidReturned("the factory result", `carries unexpected field ${key}`)
+  }
+  const active = new Set<object>()
+  for (const key of coreKeys) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || !("value" in descriptor) || descriptor.get !== undefined || descriptor.set !== undefined || descriptor.configurable || descriptor.writable || !descriptor.enumerable) {
+      throw invalidReturned(`the factory result.${key}`, "must be an enumerable frozen data property")
+    }
+    validateFrozenTree(descriptor.value, expectedCore[key], `fixture.${key}`, active)
+  }
+  for (const [key, captured] of [
+    ["options", capturedOptions],
+    ["mcpStatus", capturedMcpStatus],
+  ] as const) {
+    const hasProperty = actualKeys.has(key)
+    if (captured !== undefined) {
+      if (!hasProperty) throw invalidReturned(`the factory result.${key}`, `ignored the opt-in ${key}`)
+    } else if (!hasProperty) {
+      continue
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || !("value" in descriptor) || descriptor.get !== undefined || descriptor.set !== undefined || descriptor.configurable || descriptor.writable || !descriptor.enumerable) {
+      throw invalidReturned(`the factory result.${key}`, "must be an enumerable frozen data property")
+    }
+    validateFrozenTree(descriptor.value, captured === undefined ? {} : captured, `fixture.${key}`, active)
+  }
+}
+
 /**
  * Build the exact fixture with any public syntheticProviderFixture factory. Passing a newer contract's factory lets a
  * separate runConformance exercise this same fixture without changing the repository's pinned dependency. Newer-kit
@@ -1088,6 +1284,8 @@ export function createFixture(
 ): SyntheticProviderFixture {
   const factory = typeof factoryOrControls === "function" ? factoryOrControls : syntheticProviderFixture
   const controls = checkControls(typeof factoryOrControls === "function" ? maybeControls : factoryOrControls)
+  const capturedOptions = controls.options === undefined ? undefined : (deepFreeze(controls.options) as JsonObject)
+  const capturedMcpStatus = controls.mcpStatus === undefined ? undefined : deepFreeze(controls.mcpStatus)
   const spec: ExtendedBakuFixtureSpec = {
     plugin: manifest.plugin.name,
     accounts: [],
@@ -1100,10 +1298,20 @@ export function createFixture(
       tools: clone(BAKU_FIXTURE_MCP_TOOLS) as SyntheticMcpTool[],
       call: bakuMcpCall,
     },
-    ...(controls.options === undefined ? {} : { options: clone(controls.options) }),
-    ...(controls.mcpStatus === undefined ? {} : { mcpStatus: clone(controls.mcpStatus) }),
+    ...(capturedOptions === undefined ? {} : { options: capturedOptions }),
+    ...(capturedMcpStatus === undefined ? {} : { mcpStatus: capturedMcpStatus }),
   }
-  return factory(spec as SyntheticProviderFixtureSpec)
+  const expectedCore = deepFreeze({
+    kind: "synthetic-provider-fixture",
+    plugin: spec.plugin,
+    accounts: clone(spec.accounts),
+    state: clone(spec.state),
+    inputs: clone(spec.inputs),
+    expectedEffects: clone(spec.expectedEffects),
+  })
+  const returned: unknown = factory(spec as SyntheticProviderFixtureSpec)
+  validateReturnedFixture(returned, expectedCore, capturedOptions, capturedMcpStatus)
+  return returned as SyntheticProviderFixture
 }
 
 /** The trusted programmatic fixture, consumable by the public conformance surface. */
