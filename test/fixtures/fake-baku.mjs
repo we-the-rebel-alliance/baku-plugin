@@ -34,6 +34,15 @@ function recordRawCall(message) {
   }
 }
 
+function recordCliAttempt(argv) {
+  try {
+    mkdirSync(stateDir, { recursive: true })
+    appendFileSync(callsFile, `${JSON.stringify({ cli: [...argv] })}\n`)
+  } catch {
+    // CLI-attempt observation must never change the synthetic command result.
+  }
+}
+
 function readControl() {
   try {
     const parsed = JSON.parse(readFileSync(controlFile, "utf8"))
@@ -77,6 +86,8 @@ function fakeError(code, message, nextStep) {
   error.nextStep = nextStep
   return error
 }
+
+recordCliAttempt(args)
 
 if (args.includes("--version") || args.length === 0) {
   process.stdout.write("ba 0.7.5 (fixture)\n")

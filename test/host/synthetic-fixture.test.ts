@@ -152,12 +152,33 @@ function observedTransport(host: Host): readonly ObservedTransportCall[] {
   return readFileSync(path, "utf8")
     .split("\n")
     .filter((line) => line.length > 0)
-    .map((line) => {
-      const raw = JSON.parse(line) as Json
+    .map((line) => JSON.parse(line) as Json)
+    .filter((raw) => !Array.isArray(raw.cli))
+    .map((raw) => {
       const params = asObject(raw.params, "raw transport params")
       return { method: raw.method, params, name: params.name, arguments: params.arguments }
     })
 }
+
+function observedCliAttempts(host: Host): readonly (readonly string[])[] {
+  const path = join(host.bakuState, "calls.jsonl")
+  if (!existsSync(path)) return []
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line) => JSON.parse(line) as Json)
+    .filter((raw) => Array.isArray(raw.cli))
+    .map((raw) => (raw.cli as unknown[]).map((part) => String(part)))
+}
+
+const SETUP_CLI_ATTEMPTS: readonly (readonly string[])[] = [
+  ["--version"],
+  ["mcp", "--session", "main"],
+]
+const LIVE_CLI_ATTEMPTS: readonly (readonly string[])[] = [
+  ["daemon", "list"],
+  ["--session", "main", "--no-start", "session.ping"],
+]
 
 function expectTransportCalls(
   observed: readonly ObservedTransportCall[],
@@ -224,7 +245,7 @@ interface WorkspaceEntry {
 }
 
 function workspaceTree(base: string): Record<string, WorkspaceEntry> {
-  const found: Record<string, WorkspaceEntry> = {}
+  const found = Object.create(null) as Record<string, WorkspaceEntry>
   if (!existsSync(base)) return found
   const inspect = (path: string, key: string): void => {
     const stats = lstatSync(path)
@@ -758,8 +779,20 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
       expect(actual?.effect, method).toBe(expected.effect)
     }
 
-    const host = await startHost({ pluginRoot: packageDir, options: { access: "all" } })
+    let baselineWorkspace: Record<string, WorkspaceEntry> | undefined
+    let finalWorkspace: Record<string, WorkspaceEntry> | undefined
+    let finalState: Json | undefined
+    let finalTransport: readonly ObservedTransportCall[] | undefined
+    const host = await startHost({
+      pluginRoot: packageDir,
+      options: { access: "all" },
+      seed: (paths) => {
+        baselineWorkspace = workspaceTree(paths.bakuRoot)
+      },
+    })
     try {
+      expect(observedCliAttempts(host)).toEqual([...SETUP_CLI_ATTEMPTS])
+      expect(workspaceTree(host.bakuRoot)).toEqual(baselineWorkspace!)
       const tools = (await host.probe().tool.list()).filter((tool) => tool.options?.namespace === EXPECTED_PLUGIN)
       expect(tools).toHaveLength(43)
       const expectedIds = [
@@ -795,7 +828,7 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
       expect(await host.call("status", {})).toEqual({ ok: true, output: expectedStatusOutput() })
       expect(await host.call("report", {})).toEqual({ ok: true, output: expectedReportOutput("all") })
 
-      const workspaceBefore = workspaceTree(host.bakuRoot)
+      const workspaceBefore = baselineWorkspace!
       expect(Object.keys(workspaceBefore).sort()).toEqual([".", "assets", "out"])
       for (const [key, entry] of Object.entries(workspaceBefore)) {
         expect(entry.kind, key).toBe("directory")
@@ -857,34 +890,72 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
       expect(workspaceTree(host.bakuRoot)).toEqual(workspaceBefore)
       expect(readdirSync(join(host.bakuRoot, "assets"))).toEqual([])
       expect(readdirSync(join(host.bakuRoot, "out"))).toEqual([])
+      finalState = readFakeState(host)
+      finalWorkspace = workspaceTree(host.bakuRoot)
+      finalTransport = observedTransport(host)
     } finally {
       await host.close()
     }
+    expect(observedCliAttempts(host)).toEqual([...SETUP_CLI_ATTEMPTS, ...LIVE_CLI_ATTEMPTS])
+    expect(readFakeState(host)).toEqual(finalState)
+    expect(workspaceTree(host.bakuRoot)).toEqual(finalWorkspace)
+    expect(observedTransport(host)).toEqual(finalTransport)
   })
 
-  test("writes complete raw arguments to the synthetic transport log before validation, including unknown and rejected calls", () => {
+  test("traces all CLI attempts including failures and complete raw arguments before validation, including unknown and rejected calls", () => {
     const rawState = join(work, "raw-state")
     const rawRoot = join(work, "raw-workspace")
     mkdirSync(rawState, { recursive: true })
-    mkdirSync(rawRoot, { recursive: true })
+    mkdirSync(join(rawRoot, "assets"), { recursive: true })
+    writeFileSync(join(rawState, "state.json"), JSON.stringify({ sessions: { main: { name: "main" } } }))
     const firstArgs = { query: "render", extra: null, nested: [null, { value: null }] }
     const unknownArgs = { extra: null, nested: [null, { value: null }] }
-    const input = `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "schema_search", arguments: firstArgs } })}\n${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "missing_tool", arguments: unknownArgs } })}\n`
+    const directorySaveArgs = { session: "main", path: "assets" }
+    const requests = [
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "schema_search", arguments: firstArgs } },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "missing_tool", arguments: unknownArgs } },
+      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "session_save", arguments: directorySaveArgs } },
+    ]
+    const environment = { ...process.env, BAKU_RUNTIME_DIR: rawState, BAKU_FAKE_ROOT: rawRoot }
     const result = spawnSync(process.execPath, [fakeBinary, "mcp"], {
       cwd: rawRoot,
-      env: { ...process.env, BAKU_RUNTIME_DIR: rawState, BAKU_FAKE_ROOT: rawRoot },
-      input,
+      env: environment,
+      input: `${requests.map((request) => JSON.stringify(request)).join("\n")}\n`,
       encoding: "utf8",
     })
     expect(result.status, result.stderr).toBe(0)
+    const responses = result.stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { readonly result?: { readonly isError?: boolean; readonly content?: readonly { readonly text?: string }[] } })
+    expect(responses[2]?.result?.isError).toBe(true)
+    expect(responses[2]?.result?.content?.[0]?.text).toContain("PATH_EXISTS")
+    const pendingDirectorySave = join(rawRoot, "assets")
+    expect(statSync(pendingDirectorySave).isDirectory()).toBe(true)
+
+    const version = spawnSync(process.execPath, [fakeBinary, "--version"], { cwd: rawRoot, env: environment, encoding: "utf8" })
+    expect(version.status).toBe(0)
+    const failedPing = spawnSync(process.execPath, [fakeBinary, "--session", "missing", "--no-start", "session.ping"], {
+      cwd: rawRoot,
+      env: environment,
+      encoding: "utf8",
+    })
+    expect(failedPing.status).toBe(1)
+    const unsupported = spawnSync(process.execPath, [fakeBinary, "bogus"], { cwd: rawRoot, env: environment, encoding: "utf8" })
+    expect(unsupported.status).toBe(2)
+
     const lines = readFileSync(join(rawState, "calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as Json)
     expect(lines).toEqual([
-      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "schema_search", arguments: firstArgs } },
-      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "missing_tool", arguments: unknownArgs } },
+      { cli: ["mcp"] },
+      ...requests,
+      { cli: ["--version"] },
+      { cli: ["--session", "missing", "--no-start", "session.ping"] },
+      { cli: ["bogus"] },
     ])
     const state = JSON.parse(readFileSync(join(rawState, "state.json"), "utf8")) as Json
-    expect(state.dispatches).toEqual({ schema_search: 1 })
-    expect(asObject(state.sessions, "sessions")).toEqual({})
+    expect(state.dispatches).toEqual({ schema_search: 1, session_save: 1 })
+    expect(asObject(state.sessions, "sessions")).toEqual({ main: { name: "main" } })
+    expect(readdirSync(join(rawRoot, "assets"))).toEqual([])
   })
 
   test("captures the complete workspace tree including empty directories, metadata, unexpected entries and symlink targets without following links", () => {
@@ -893,15 +964,36 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
     mkdirSync(join(root, "assets"), { recursive: true })
     mkdirSync(join(root, "out"), { recursive: true })
     mkdirSync(join(root, "empty", "nested"), { recursive: true })
+    mkdirSync(join(root, "__proto__"), { recursive: true })
     mkdirSync(outside, { recursive: true })
     writeFileSync(join(root, "assets", "scene.blend"), "BLEND\n")
     chmodSync(join(root, "assets", "scene.blend"), 0o640)
+    writeFileSync(join(root, "__proto__", "inside.txt"), "inside\n")
     writeFileSync(join(outside, "secret.txt"), "SECRET\n")
     symlinkSync(outside, join(root, "linked-dir"))
     symlinkSync(join(outside, "secret.txt"), join(root, "linked-file"))
 
     const initial = workspaceTree(root)
-    expect(Object.keys(initial).sort()).toEqual([".", "assets", "assets/scene.blend", "empty", "empty/nested", "linked-dir", "linked-file", "out"])
+    expect(Object.getPrototypeOf(initial)).toBeNull()
+    expect(Object.keys(initial).sort()).toEqual([
+      ".",
+      "__proto__",
+      "__proto__/inside.txt",
+      "assets",
+      "assets/scene.blend",
+      "empty",
+      "empty/nested",
+      "linked-dir",
+      "linked-file",
+      "out",
+    ])
+    expect(Object.hasOwn(initial, "__proto__")).toBe(true)
+    const protoDirectory = Object.getOwnPropertyDescriptor(initial, "__proto__")?.value as WorkspaceEntry | undefined
+    expect(protoDirectory?.kind).toBe("directory")
+    expect(initial["__proto__/inside.txt"]).toMatchObject({
+      kind: "file",
+      contentBase64: Buffer.from("inside\n").toString("base64"),
+    })
     for (const entry of Object.values(initial)) expectMetadata(entry)
     expect(initial.empty?.kind).toBe("directory")
     expect(initial["empty/nested"]?.kind).toBe("directory")
@@ -952,15 +1044,28 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
     const transportCalls: { name: string; arguments: Json }[] = []
 
     for (const [index, tool] of MUTATION_ORDER.entries()) {
-      const host = await startHost({ pluginRoot: packageDir, options: { access: "ask-changes" }, seed: seedBaseline })
+      let baselineWorkspace: Record<string, WorkspaceEntry> | undefined
+      let finalWorkspace: Record<string, WorkspaceEntry> | undefined
+      let finalState: Json | undefined
+      let finalTransport: readonly ObservedTransportCall[] | undefined
+      const host = await startHost({
+        pluginRoot: packageDir,
+        options: { access: "ask-changes" },
+        seed: (paths) => {
+          seedBaseline(paths)
+          baselineWorkspace = workspaceTree(paths.bakuRoot)
+        },
+      })
       try {
+        expect(observedCliAttempts(host)).toEqual([...SETUP_CLI_ATTEMPTS])
+        expect(workspaceTree(host.bakuRoot)).toEqual(baselineWorkspace!)
         if (index === 0) await expectRules(host, "ask-changes")
         const { base, cases } = mutationCases(host.bakuRoot)
         expect(cases.map((item) => item.tool)).toEqual(MUTATION_ORDER)
         const item = cases.find((entry) => entry.tool === tool)!
         expect(item, tool).toBeDefined()
         const sessionID = await host.createSession()
-        const baselineTree = workspaceTree(host.bakuRoot)
+        const baselineTree = baselineWorkspace!
         const permissions = host.client.permission as unknown as {
           list(input: { readonly sessionID: string }): Promise<readonly unknown[] | { readonly data: readonly unknown[] }>
         }
@@ -1019,9 +1124,16 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         expect(host.dispatchCount(tool)).toBe(1)
         expectTransportCalls(observedTransport(host), [{ name: tool, arguments: item.args }])
         expect(pendingRows(await permissions.list({ sessionID }))).toEqual([])
+        finalState = readFakeState(host)
+        finalWorkspace = workspaceTree(host.bakuRoot)
+        finalTransport = observedTransport(host)
       } finally {
         await host.close()
       }
+      expect(observedCliAttempts(host)).toEqual([...SETUP_CLI_ATTEMPTS])
+      expect(readFakeState(host)).toEqual(finalState)
+      expect(workspaceTree(host.bakuRoot)).toEqual(finalWorkspace)
+      expect(observedTransport(host)).toEqual(finalTransport)
     }
 
     const expectedPrompts = MUTATION_ORDER.flatMap((tool) => [
@@ -1037,8 +1149,21 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
   })
 
   test("allows every read raw path with complete replies and refuses every non-read raw path under read-only with zero dispatch and no prompt", async () => {
-    const host = await startHost({ pluginRoot: packageDir, options: { access: "read-only" }, seed: seedBaseline })
+    let baselineWorkspace: Record<string, WorkspaceEntry> | undefined
+    let finalWorkspace: Record<string, WorkspaceEntry> | undefined
+    let finalState: Json | undefined
+    let finalTransport: readonly ObservedTransportCall[] | undefined
+    const host = await startHost({
+      pluginRoot: packageDir,
+      options: { access: "read-only" },
+      seed: (paths) => {
+        seedBaseline(paths)
+        baselineWorkspace = workspaceTree(paths.bakuRoot)
+      },
+    })
     try {
+      expect(observedCliAttempts(host)).toEqual([...SETUP_CLI_ATTEMPTS])
+      expect(workspaceTree(host.bakuRoot)).toEqual(baselineWorkspace!)
       await expectRules(host, "read-only")
       const base = baselineState(host.bakuRoot)
       const sessionID = await host.createSession()
@@ -1058,7 +1183,7 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
       const expectedState = structuredClone(base)
       expectedState.dispatches = {}
       const expectedDispatches = expectedState.dispatches as Record<string, number>
-      const baselineTree = workspaceTree(host.bakuRoot)
+      const baselineTree = baselineWorkspace!
       for (const item of reads) {
         expectedDispatches[item.tool] = 1
         const result = await host.callMcp(item.tool, structuredClone(item.args), sessionID)
@@ -1133,22 +1258,42 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
       expect(observedTransport(host)).toHaveLength(18)
       expect(Object.keys(asObject(stableState.dispatches, "dispatches"))).toHaveLength(18)
       expect(pendingRows(await permissions.list({ sessionID }))).toEqual([])
+      finalState = readFakeState(host)
+      finalWorkspace = workspaceTree(host.bakuRoot)
+      finalTransport = observedTransport(host)
     } finally {
       await host.close()
     }
+    expect(observedCliAttempts(host)).toEqual([...SETUP_CLI_ATTEMPTS, ...LIVE_CLI_ATTEMPTS])
+    expect(readFakeState(host)).toEqual(finalState)
+    expect(workspaceTree(host.bakuRoot)).toEqual(finalWorkspace)
+    expect(observedTransport(host)).toEqual(finalTransport)
   })
 
   test("applies the effect once and never retries for all 23 raw mutation paths when the synthetic transport reports uncertainty", async () => {
     expect(MUTATION_ORDER).toHaveLength(23)
     const transportCalls: { name: string; arguments: Json }[] = []
     for (const tool of MUTATION_ORDER) {
-      const host = await startHost({ pluginRoot: packageDir, options: { access: "all" }, seed: seedBaseline })
+      let baselineWorkspace: Record<string, WorkspaceEntry> | undefined
+      let finalWorkspace: Record<string, WorkspaceEntry> | undefined
+      let finalState: Json | undefined
+      let finalTransport: readonly ObservedTransportCall[] | undefined
+      const host = await startHost({
+        pluginRoot: packageDir,
+        options: { access: "all" },
+        seed: (paths) => {
+          seedBaseline(paths)
+          baselineWorkspace = workspaceTree(paths.bakuRoot)
+        },
+      })
       try {
+        expect(observedCliAttempts(host)).toEqual([...SETUP_CLI_ATTEMPTS])
+        expect(workspaceTree(host.bakuRoot)).toEqual(baselineWorkspace!)
         const { base, cases } = mutationCases(host.bakuRoot)
         const item = cases.find((entry) => entry.tool === tool)!
         expect(item, tool).toBeDefined()
         const sessionID = await host.createSession()
-        const baselineTree = workspaceTree(host.bakuRoot)
+        const baselineTree = baselineWorkspace!
         host.writeControl({ uncertainTools: [tool] })
         const result = await host.callMcp(tool, structuredClone(item.args), sessionID)
         expectUncertainResult(result, tool, sessionID)
@@ -1166,9 +1311,16 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         expect(readFakeState(host)).toEqual(state)
         expect(workspaceTree(host.bakuRoot)).toEqual(affectedTree)
         expectTransportCalls(observedTransport(host), [{ name: tool, arguments: item.args }])
+        finalState = readFakeState(host)
+        finalWorkspace = workspaceTree(host.bakuRoot)
+        finalTransport = observedTransport(host)
       } finally {
         await host.close()
       }
+      expect(observedCliAttempts(host)).toEqual([...SETUP_CLI_ATTEMPTS])
+      expect(readFakeState(host)).toEqual(finalState)
+      expect(workspaceTree(host.bakuRoot)).toEqual(finalWorkspace)
+      expect(observedTransport(host)).toEqual(finalTransport)
     }
     expect(transportCalls).toEqual(
       MUTATION_ORDER.map((tool) => ({ name: tool, arguments: structuredClone(EXPECTED_MCP_ARGUMENTS[tool] as Json) })),

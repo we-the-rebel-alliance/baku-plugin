@@ -756,6 +756,8 @@ describe("the programmatic Baku synthetic fixture", () => {
       { tool: "job_cancel", arguments: { job_id: "toString" }, code: /JOB_NOT_FOUND/ },
       { tool: "session_ping", arguments: { session: "__proto__" }, code: /INPUT_INVALID/ },
       { tool: "session_save", arguments: { session: "main", path: "__proto__" }, code: /PATH_REFUSED/ },
+      { tool: "session_save", arguments: { session: "main", path: "assets" }, code: /PATH_EXISTS/ },
+      { tool: "session_save", arguments: { session: "main", path: "saves" }, code: /PATH_EXISTS/ },
       { tool: "snapshot_restore", arguments: { session: "main", name: "__proto__" }, code: /INPUT_INVALID/ },
     ] as const
     for (const item of invalid) {

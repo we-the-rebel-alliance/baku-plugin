@@ -258,6 +258,20 @@ function assetDirectories(state: JsonObject): Set<string> {
   return directories
 }
 
+function workspaceDirectories(state: JsonObject): Set<string> {
+  const directories = new Set<string>(["."])
+  for (const key of Object.keys(stateWorkspaceFiles(state))) {
+    const parts = key.split("/")
+    parts.pop()
+    let current = ""
+    for (const part of parts) {
+      current = current === "" ? part : `${current}/${part}`
+      directories.add(current)
+    }
+  }
+  return directories
+}
+
 function defaultSession(): JsonObject {
   return { path: null, objects: ["Cube", "Camera"], snapshots: {}, bakes: [], cameraFits: 0, meshOps: 0, scripts: 0 }
 }
@@ -969,7 +983,9 @@ function callReadOrMutate(tool: string, args: JsonObject, state: JsonObject, con
       stateSession(state, name)
       const path = rootFilePath(args, "path")
       const files = stateWorkspaceFiles(state)
-      if (files[path] !== undefined) throw fail("PATH_EXISTS", `the synthetic save target ${JSON.stringify(path)} already exists`, "Choose a new path; session_save does not overwrite existing files.")
+      if (Object.hasOwn(files, path) || workspaceDirectories(state).has(path)) {
+        throw fail("PATH_EXISTS", `the synthetic save target ${JSON.stringify(path)} already exists`, "Choose a new path; session_save does not overwrite existing files.")
+      }
       files[path] = SAVE_CONTENT
       recordMutation(context, tool, path)
       return { session: name, path, bytes: SAVE_BYTES }
