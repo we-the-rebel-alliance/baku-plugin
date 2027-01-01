@@ -2,8 +2,8 @@ import "./isolate.js"
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test"
 import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
-import { join, relative, sep } from "node:path"
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { evaluate } from "@we-the-rebel-alliance/plugin-contract/access"
 import { cleanup, startHost } from "./harness.js"
@@ -61,11 +61,6 @@ async function expectRules(host: Host, level: "all" | "ask-changes" | "read-only
 const CUBE = { name: "Cube", type: "MESH" } as const
 const CAMERA = { name: "Camera", type: "CAMERA" } as const
 const OTHER = { name: "Other", type: "MESH" } as const
-const BASELINE_FILES: Readonly<Record<string, string>> = {
-  "assets/asset.glb": "GLB\n",
-  "assets/model.blend": "BLEND\n",
-  "assets/scene.blend": "BLEND\n",
-}
 
 function sessionRecord(name: string, overrides: Json = {}): Json {
   return {
@@ -172,18 +167,164 @@ function expectTransportCalls(
   expect(observed.map((call) => ({ name: call.name, arguments: call.arguments }))).toEqual([...expected])
 }
 
-function filesUnder(base: string): Record<string, string> {
-  const found: Record<string, string> = {}
+function expectedStatusOutput(): Json {
+  return {
+    name: EXPECTED_PLUGIN,
+    version: EXPECTED_VERSION,
+    host: {
+      version: "2.6.7",
+      range: "2.6.7",
+      tested: [],
+      note: "OpenCode 2.6.7 is the supported target for baku, and has not been recorded as tested yet.",
+    },
+    state: "ready",
+    accounts: [],
+    unguardedAgents: [],
+    nextStep: null,
+  }
+}
+
+function expectedReportOutput(
+  level: "all" | "read-only",
+  live: { readonly daemons?: number; readonly blenderVersion?: string | null; readonly gpu?: Json } = {},
+): Json {
+  return {
+    version: EXPECTED_VERSION,
+    state: "connected",
+    host: { version: "2.6.7", range: "2.6.7", tested: false },
+    accessMode: level,
+    access: level === "all" ? { ask: 0, off: 0, run: 41 } : { ask: 0, off: 23, run: 18 },
+    binary: { path: fakeBinary, version: "0.7.5", source: "option", verified: false, tested: true, supported: true },
+    source: { type: "plugin", command: `${join(packageDir, "bin", "mcp.mjs")} ${fakeBinary} mcp --session main` },
+    tools: 43,
+    unknownCount: 0,
+    unknownTools: [],
+    blenderVersion: live.blenderVersion ?? null,
+    daemons: live.daemons ?? 0,
+    gpu: live.gpu ?? { enabled: null, backend: null, cyclesDevice: null, reason: null },
+    problems: [],
+    unguardedAgents: [],
+    nextStep: "Nothing to do.",
+  }
+}
+
+interface WorkspaceEntry {
+  readonly kind: "directory" | "file" | "symlink" | "other"
+  readonly mode: number
+  readonly uid: number
+  readonly gid: number
+  readonly size: number
+  readonly nlink: number
+  readonly ino: number
+  readonly dev: number
+  readonly mtimeMs: number
+  readonly ctimeMs: number
+  readonly contentBase64?: string
+  readonly linkTarget?: string
+}
+
+function workspaceTree(base: string): Record<string, WorkspaceEntry> {
+  const found: Record<string, WorkspaceEntry> = {}
   if (!existsSync(base)) return found
-  const walk = (directory: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      const path = join(directory, entry.name)
-      if (entry.isDirectory()) walk(path)
-      else if (entry.isFile()) found[relative(base, path).split(sep).join("/")] = readFileSync(path, "utf8")
+  const inspect = (path: string, key: string): void => {
+    const stats = lstatSync(path)
+    const kind: WorkspaceEntry["kind"] = stats.isSymbolicLink()
+      ? "symlink"
+      : stats.isDirectory()
+        ? "directory"
+        : stats.isFile()
+          ? "file"
+          : "other"
+    found[key] = {
+      kind,
+      mode: stats.mode & 0o7777,
+      uid: stats.uid,
+      gid: stats.gid,
+      size: stats.size,
+      nlink: stats.nlink,
+      ino: stats.ino,
+      dev: stats.dev,
+      mtimeMs: stats.mtimeMs,
+      ctimeMs: stats.ctimeMs,
+      ...(kind === "file" ? { contentBase64: readFileSync(path).toString("base64") } : {}),
+      ...(kind === "symlink" ? { linkTarget: readlinkSync(path) } : {}),
+    }
+    if (kind === "directory") {
+      for (const name of readdirSync(path).sort()) {
+        inspect(join(path, name), key === "." ? name : `${key}/${name}`)
+      }
     }
   }
-  walk(base)
+  inspect(base, ".")
   return found
+}
+
+function expectMetadata(entry: WorkspaceEntry | undefined): void {
+  expect(entry).toBeDefined()
+  expect(Number.isInteger(entry!.mode)).toBe(true)
+  expect(Number.isInteger(entry!.uid)).toBe(true)
+  expect(Number.isInteger(entry!.gid)).toBe(true)
+  expect(Number.isInteger(entry!.size)).toBe(true)
+  expect(Number.isInteger(entry!.nlink)).toBe(true)
+  expect(Number.isInteger(entry!.ino)).toBe(true)
+  expect(Number.isInteger(entry!.dev)).toBe(true)
+  expect(Number.isFinite(entry!.mtimeMs)).toBe(true)
+  expect(Number.isFinite(entry!.ctimeMs)).toBe(true)
+}
+
+function expectWorkspaceWithAdditions(
+  baseline: Record<string, WorkspaceEntry>,
+  addedFiles: Readonly<Record<string, string>>,
+  actual: Record<string, WorkspaceEntry>,
+): void {
+  if (Object.keys(addedFiles).length === 0) {
+    expect(actual).toEqual(baseline)
+    return
+  }
+  const addedDirectories = new Set<string>()
+  for (const path of Object.keys(addedFiles)) {
+    const parts = path.split("/")
+    parts.pop()
+    let current = ""
+    for (const part of parts) {
+      current = current === "" ? part : `${current}/${part}`
+      addedDirectories.add(current)
+    }
+  }
+  const expectedKeys = new Set([...Object.keys(baseline), ...addedDirectories, ...Object.keys(addedFiles)])
+  expect(Object.keys(actual).sort()).toEqual([...expectedKeys].sort())
+  for (const [key, before] of Object.entries(baseline)) {
+    const after = actual[key]!
+    expectMetadata(after)
+    if (key === "." || (before.kind === "directory" && addedDirectories.has(key))) {
+      expect({ kind: after.kind, mode: after.mode, uid: after.uid, gid: after.gid }, key).toEqual({
+        kind: before.kind,
+        mode: before.mode,
+        uid: before.uid,
+        gid: before.gid,
+      })
+      expect(after).not.toHaveProperty("linkTarget")
+    } else {
+      expect(after, key).toEqual(before)
+    }
+  }
+  for (const directory of addedDirectories) {
+    if (Object.hasOwn(baseline, directory)) continue
+    const entry = actual[directory]
+    expectMetadata(entry)
+    expect(entry?.kind, directory).toBe("directory")
+    expect(entry).not.toHaveProperty("linkTarget")
+  }
+  for (const [path, content] of Object.entries(addedFiles)) {
+    const entry = actual[path]
+    expectMetadata(entry)
+    expect(entry, path).toMatchObject({
+      kind: "file",
+      contentBase64: Buffer.from(content, "utf8").toString("base64"),
+      size: Buffer.byteLength(content, "utf8"),
+    })
+    expect(entry).not.toHaveProperty("linkTarget")
+  }
 }
 
 function stateWithDispatch(base: Json, tool: string): Json {
@@ -651,49 +792,17 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         }
       }
 
-      const status = await host.call("status", {})
-      expect(status.ok).toBe(true)
-      if (status.ok) {
-        expect(status.output).toEqual({
-          name: EXPECTED_PLUGIN,
-          version: EXPECTED_VERSION,
-          host: {
-            version: "2.6.7",
-            range: "2.6.7",
-            tested: [],
-            note: "OpenCode 2.6.7 is the supported target for baku, and has not been recorded as tested yet.",
-          },
-          state: "ready",
-          accounts: [],
-          unguardedAgents: [],
-          nextStep: null,
-        })
-      }
-      const report = await host.call("report", {})
-      expect(report.ok).toBe(true)
-      if (report.ok) {
-        expect(report.output).toEqual({
-          version: EXPECTED_VERSION,
-          state: "connected",
-          host: { version: "2.6.7", range: "2.6.7", tested: false },
-          accessMode: "all",
-          access: { ask: 0, off: 0, run: 41 },
-          binary: { path: fakeBinary, version: "0.7.5", source: "option", verified: false, tested: true, supported: true },
-          source: { type: "plugin", command: `${join(packageDir, "bin", "mcp.mjs")} ${fakeBinary} mcp --session main` },
-          tools: 43,
-          unknownCount: 0,
-          unknownTools: [],
-          blenderVersion: null,
-          daemons: 0,
-          gpu: { enabled: null, backend: null, cyclesDevice: null, reason: null },
-          problems: [],
-          unguardedAgents: [],
-          nextStep: "Nothing to do.",
-        })
-      }
+      expect(await host.call("status", {})).toEqual({ ok: true, output: expectedStatusOutput() })
+      expect(await host.call("report", {})).toEqual({ ok: true, output: expectedReportOutput("all") })
 
-      const workspaceBefore = filesUnder(host.bakuRoot)
-      expect(workspaceBefore).toEqual({})
+      const workspaceBefore = workspaceTree(host.bakuRoot)
+      expect(Object.keys(workspaceBefore).sort()).toEqual([".", "assets", "out"])
+      for (const [key, entry] of Object.entries(workspaceBefore)) {
+        expect(entry.kind, key).toBe("directory")
+        expectMetadata(entry)
+        expect(entry).not.toHaveProperty("contentBase64")
+        expect(entry).not.toHaveProperty("linkTarget")
+      }
       const rawSession = await host.createSession()
       const extraArgs = { query: "render", extra: null, nested: [null, { value: null }] }
       const extraResult = await host.callMcp("schema_search", extraArgs, rawSession)
@@ -745,7 +854,7 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         { name: "schema_search", arguments: extraArgs },
         { name: "session_open", arguments: rejectedArgs },
       ])
-      expect(filesUnder(host.bakuRoot)).toEqual(workspaceBefore)
+      expect(workspaceTree(host.bakuRoot)).toEqual(workspaceBefore)
       expect(readdirSync(join(host.bakuRoot, "assets"))).toEqual([])
       expect(readdirSync(join(host.bakuRoot, "out"))).toEqual([])
     } finally {
@@ -778,6 +887,65 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
     expect(asObject(state.sessions, "sessions")).toEqual({})
   })
 
+  test("captures the complete workspace tree including empty directories, metadata, unexpected entries and symlink targets without following links", () => {
+    const root = join(work, "tree-proof")
+    const outside = join(work, "tree-outside")
+    mkdirSync(join(root, "assets"), { recursive: true })
+    mkdirSync(join(root, "out"), { recursive: true })
+    mkdirSync(join(root, "empty", "nested"), { recursive: true })
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(root, "assets", "scene.blend"), "BLEND\n")
+    chmodSync(join(root, "assets", "scene.blend"), 0o640)
+    writeFileSync(join(outside, "secret.txt"), "SECRET\n")
+    symlinkSync(outside, join(root, "linked-dir"))
+    symlinkSync(join(outside, "secret.txt"), join(root, "linked-file"))
+
+    const initial = workspaceTree(root)
+    expect(Object.keys(initial).sort()).toEqual([".", "assets", "assets/scene.blend", "empty", "empty/nested", "linked-dir", "linked-file", "out"])
+    for (const entry of Object.values(initial)) expectMetadata(entry)
+    expect(initial.empty?.kind).toBe("directory")
+    expect(initial["empty/nested"]?.kind).toBe("directory")
+    expect(initial["linked-dir"]).toMatchObject({ kind: "symlink", linkTarget: outside })
+    expect(initial["linked-dir"]).not.toHaveProperty("contentBase64")
+    expect(initial["linked-file"]).toMatchObject({ kind: "symlink", linkTarget: join(outside, "secret.txt") })
+    expect(initial["linked-file"]).not.toHaveProperty("contentBase64")
+    expect(Object.keys(initial)).not.toContain("linked-dir/secret.txt")
+    expect(initial["assets/scene.blend"]).toMatchObject({
+      kind: "file",
+      mode: 0o640,
+      contentBase64: Buffer.from("BLEND\n").toString("base64"),
+      size: 6,
+    })
+
+    chmodSync(join(root, "assets", "scene.blend"), 0o600)
+    const chmodded = workspaceTree(root)
+    expect(chmodded).not.toEqual(initial)
+    expect(chmodded["assets/scene.blend"]?.mode).toBe(0o600)
+
+    mkdirSync(join(root, "unexpected-empty"))
+    writeFileSync(join(root, "unexpected.txt"), "unexpected")
+    const withUnexpected = workspaceTree(root)
+    expect(withUnexpected).not.toEqual(chmodded)
+    expect(withUnexpected["unexpected-empty"]).toMatchObject({ kind: "directory" })
+    expect(withUnexpected["unexpected.txt"]).toMatchObject({
+      kind: "file",
+      contentBase64: Buffer.from("unexpected").toString("base64"),
+    })
+
+    rmSync(join(root, "linked-file"))
+    symlinkSync(join(root, "assets", "scene.blend"), join(root, "linked-file"))
+    const retargeted = workspaceTree(root)
+    expect(retargeted).not.toEqual(withUnexpected)
+    expect(retargeted["linked-file"]).toMatchObject({ kind: "symlink", linkTarget: join(root, "assets", "scene.blend") })
+    expect(retargeted["linked-file"]).not.toHaveProperty("contentBase64")
+
+    rmSync(join(root, "empty"), { recursive: true })
+    const withoutEmpty = workspaceTree(root)
+    expect(withoutEmpty).not.toEqual(retargeted)
+    expect(Object.keys(withoutEmpty)).not.toContain("empty")
+    expect(Object.keys(withoutEmpty)).not.toContain("empty/nested")
+  })
+
   test("asks freshly for all 23 raw mutations under ask-changes, proves the exact action and resource, zero dispatch before a scoped decision, complete replies, sibling state and no cached approval", async () => {
     expect(MUTATION_ORDER).toHaveLength(23)
     const prompts: { action: string; resources: string[]; decision: "once" | "reject" }[] = []
@@ -792,13 +960,14 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         const item = cases.find((entry) => entry.tool === tool)!
         expect(item, tool).toBeDefined()
         const sessionID = await host.createSession()
+        const baselineTree = workspaceTree(host.bakuRoot)
         const permissions = host.client.permission as unknown as {
           list(input: { readonly sessionID: string }): Promise<readonly unknown[] | { readonly data: readonly unknown[] }>
         }
 
         const attempt = async (args: Json, decision: "once" | "reject") => {
           const beforeState = readFakeState(host)
-          const beforeFiles = filesUnder(host.bakuRoot)
+          const beforeFiles = workspaceTree(host.bakuRoot)
           const beforeTransport = observedTransport(host)
           const call = host.callMcp(tool, structuredClone(args), sessionID)
           const foundPrompt = await host.waitPermission(sessionID)
@@ -815,7 +984,7 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
           expect(prompt!.resources).toEqual(["*"])
           expect(prompt!.sessionID).toBe(sessionID)
           expect(readFakeState(host)).toEqual(beforeState)
-          expect(filesUnder(host.bakuRoot)).toEqual(beforeFiles)
+          expect(workspaceTree(host.bakuRoot)).toEqual(beforeFiles)
           expect(host.dispatchCount(tool)).toBe((beforeState.dispatches as Record<string, number> | undefined)?.[tool] ?? 0)
           expect(observedTransport(host)).toEqual(beforeTransport)
           prompts.push({ action: prompt!.action, resources: [...prompt!.resources], decision })
@@ -827,7 +996,7 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         const declined = await attempt(item.args, "reject")
         expectDeclined(declined.result, sessionID)
         expect(readFakeState(host)).toEqual(base)
-        expect(filesUnder(host.bakuRoot)).toEqual(BASELINE_FILES)
+        expect(workspaceTree(host.bakuRoot)).toEqual(baselineTree)
         expect(host.dispatchCount(tool)).toBe(0)
         expect(observedTransport(host)).toEqual([])
 
@@ -837,7 +1006,8 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         expect(state.dispatches).toEqual({ [tool]: 1 })
         expect(Object.keys(asObject(state.dispatches, "dispatches"))).toEqual([tool])
         item.verify(state, base)
-        expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES, ...item.addedFiles })
+        const approvedTree = workspaceTree(host.bakuRoot)
+        expectWorkspaceWithAdditions(baselineTree, item.addedFiles, approvedTree)
         const approvedTransport = observedTransport(host)
         expectTransportCalls(approvedTransport, [{ name: tool, arguments: item.args }])
         transportCalls.push(...approvedTransport.map((call) => ({ name: call.name as string, arguments: call.arguments as Json })))
@@ -845,7 +1015,7 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         const refreshedDeclined = await attempt(item.args, "reject")
         expectDeclined(refreshedDeclined.result, sessionID)
         expect(readFakeState(host)).toEqual(state)
-        expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES, ...item.addedFiles })
+        expect(workspaceTree(host.bakuRoot)).toEqual(approvedTree)
         expect(host.dispatchCount(tool)).toBe(1)
         expectTransportCalls(observedTransport(host), [{ name: tool, arguments: item.args }])
         expect(pendingRows(await permissions.list({ sessionID }))).toEqual([])
@@ -888,13 +1058,14 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
       const expectedState = structuredClone(base)
       expectedState.dispatches = {}
       const expectedDispatches = expectedState.dispatches as Record<string, number>
+      const baselineTree = workspaceTree(host.bakuRoot)
       for (const item of reads) {
         expectedDispatches[item.tool] = 1
         const result = await host.callMcp(item.tool, structuredClone(item.args), sessionID)
         expectMcpSuccess(result, item.reply, sessionID)
         expect(host.dispatchCount(item.tool)).toBe(1)
         expect(readFakeState(host)).toEqual(expectedState)
-        expect(filesUnder(host.bakuRoot)).toEqual(BASELINE_FILES)
+        expect(workspaceTree(host.bakuRoot)).toEqual(baselineTree)
         const observed = observedTransport(host)
         const latest = observed.at(-1)
         expect(latest?.name).toBe(item.tool)
@@ -907,7 +1078,7 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         reads.map((item) => ({ name: item.tool, arguments: item.args })),
       )
       const beforeRefusals = readFakeState(host)
-      const beforeFiles = filesUnder(host.bakuRoot)
+      const beforeFiles = workspaceTree(host.bakuRoot)
       expect(beforeRefusals).toEqual(expectedState)
       expect(asObject(beforeRefusals.dispatches, "dispatches")).toEqual(
         Object.fromEntries(reads.map((item) => [item.tool, 1])),
@@ -922,7 +1093,7 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         expectPermissionDenied(result, `baku_${item.tool}`, sessionID)
         expect(host.dispatchCount(item.tool)).toBe(0)
         expect(readFakeState(host)).toEqual(beforeRefusals)
-        expect(filesUnder(host.bakuRoot)).toEqual(beforeFiles)
+        expect(workspaceTree(host.bakuRoot)).toEqual(beforeFiles)
         expectTransportCalls(
           observedTransport(host),
           reads.map((read) => ({ name: read.tool, arguments: read.args })),
@@ -930,7 +1101,7 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
       }
       expect(pendingRows(await permissions.list({ sessionID }))).toEqual([])
       expect(readFakeState(host)).toEqual(beforeRefusals)
-      expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES })
+      expect(workspaceTree(host.bakuRoot)).toEqual(baselineTree)
       expect(observedTransport(host)).toHaveLength(18)
       expect(observedTransport(host).map((item) => item.name).sort()).toEqual(
         Object.keys(EXPECTED_METHODS)
@@ -940,14 +1111,28 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
           .filter((tool) => !MUTATION_ORDER.includes(tool)),
       )
 
-      const status = await host.call("status", {})
-      expect(status.ok).toBe(true)
-      if (status.ok) {
-        expect(status.output).toMatchObject({ name: EXPECTED_PLUGIN, version: EXPECTED_VERSION, state: "ready", accounts: [] })
-      }
-      const report = await host.call("report", {})
-      expect(report.ok).toBe(true)
-      if (report.ok) expect(report.output).toMatchObject({ version: EXPECTED_VERSION, tools: 43, unknownCount: 0 })
+      const stableState = readFakeState(host)
+      const stableWorkspace = workspaceTree(host.bakuRoot)
+      const stableTransport = observedTransport(host)
+      expect(await host.call("status", {})).toEqual({ ok: true, output: expectedStatusOutput() })
+      expect(readFakeState(host)).toEqual(stableState)
+      expect(workspaceTree(host.bakuRoot)).toEqual(stableWorkspace)
+      expect(observedTransport(host)).toEqual(stableTransport)
+      expect(pendingRows(await permissions.list({ sessionID }))).toEqual([])
+      expect(await host.call("report", {})).toEqual({
+        ok: true,
+        output: expectedReportOutput("read-only", {
+          daemons: 2,
+          blenderVersion: "5.3.0",
+          gpu: { enabled: false, backend: "NONE", cyclesDevice: "CPU", reason: "no GPU" },
+        }),
+      })
+      expect(readFakeState(host)).toEqual(stableState)
+      expect(workspaceTree(host.bakuRoot)).toEqual(stableWorkspace)
+      expect(observedTransport(host)).toEqual(stableTransport)
+      expect(observedTransport(host)).toHaveLength(18)
+      expect(Object.keys(asObject(stableState.dispatches, "dispatches"))).toHaveLength(18)
+      expect(pendingRows(await permissions.list({ sessionID }))).toEqual([])
     } finally {
       await host.close()
     }
@@ -963,6 +1148,7 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         const item = cases.find((entry) => entry.tool === tool)!
         expect(item, tool).toBeDefined()
         const sessionID = await host.createSession()
+        const baselineTree = workspaceTree(host.bakuRoot)
         host.writeControl({ uncertainTools: [tool] })
         const result = await host.callMcp(tool, structuredClone(item.args), sessionID)
         expectUncertainResult(result, tool, sessionID)
@@ -970,14 +1156,15 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         const state = readFakeState(host)
         expect(state.dispatches).toEqual({ [tool]: 1 })
         item.verify(state, base)
-        expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES, ...item.addedFiles })
+        const affectedTree = workspaceTree(host.bakuRoot)
+        expectWorkspaceWithAdditions(baselineTree, item.addedFiles, affectedTree)
         const observed = observedTransport(host)
         expectTransportCalls(observed, [{ name: tool, arguments: item.args }])
         transportCalls.push(...observed.map((call) => ({ name: call.name as string, arguments: call.arguments as Json })))
         await Bun.sleep(25)
         expect(host.dispatchCount(tool), `${tool} no automatic retry`).toBe(1)
         expect(readFakeState(host)).toEqual(state)
-        expect(filesUnder(host.bakuRoot)).toEqual({ ...BASELINE_FILES, ...item.addedFiles })
+        expect(workspaceTree(host.bakuRoot)).toEqual(affectedTree)
         expectTransportCalls(observedTransport(host), [{ name: tool, arguments: item.args }])
       } finally {
         await host.close()
