@@ -2,7 +2,7 @@
 // Synthetic Baku CLI and MCP double for deterministic tests. It never starts Blender, never contacts the network and
 // writes only inside the configured scratch root. The tool catalogue comes from live-tools.json; scene, session, path
 // scope, job and file behaviour is an independent oracle written for the tests.
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -23,6 +23,25 @@ const sessionFlag = (() => {
 const stateDir = process.env.BAKU_RUNTIME_DIR || process.env.BAKU_FAKE_STATE_DIR || join(tmpdir(), "baku-fake-state")
 const stateFile = join(stateDir, "state.json")
 const controlFile = join(stateDir, "control.json")
+const callsFile = join(stateDir, "calls.jsonl")
+
+function recordRawCall(message) {
+  try {
+    mkdirSync(stateDir, { recursive: true })
+    appendFileSync(callsFile, `${JSON.stringify(message)}\n`)
+  } catch {
+    // Raw-call observation must never change the synthetic tool result.
+  }
+}
+
+function recordCliAttempt(argv) {
+  try {
+    mkdirSync(stateDir, { recursive: true })
+    appendFileSync(callsFile, `${JSON.stringify({ cli: [...argv] })}\n`)
+  } catch {
+    // CLI-attempt observation must never change the synthetic command result.
+  }
+}
 
 function readControl() {
   try {
@@ -67,6 +86,8 @@ function fakeError(code, message, nextStep) {
   error.nextStep = nextStep
   return error
 }
+
+recordCliAttempt(args)
 
 if (args.includes("--version") || args.length === 0) {
   process.stdout.write("ba 0.7.5 (fixture)\n")
@@ -623,6 +644,7 @@ function handle(msg) {
     })
   }
   if (msg.method === "tools/call") {
+    recordRawCall(msg)
     const name = msg.params?.name ?? ""
     const input = msg.params?.arguments ?? {}
     const known = TOOL_CASES[name]

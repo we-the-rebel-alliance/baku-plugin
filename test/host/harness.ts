@@ -24,21 +24,35 @@ export const cleanup = () => rmSync(root, { recursive: true, force: true })
 
 let hosts = 0
 
-export async function startHost(input: { readonly options?: Record<string, unknown>; readonly config?: Record<string, unknown>; readonly expectTools?: boolean; readonly useFakeBinary?: boolean } = {}) {
+export async function startHost(
+  input: {
+    readonly options?: Record<string, unknown>
+    readonly config?: Record<string, unknown>
+    readonly expectTools?: boolean
+    readonly useFakeBinary?: boolean
+    readonly pluginRoot?: string
+    readonly seed?: (paths: { readonly bakuState: string; readonly bakuRoot: string }) => void
+  } = {},
+) {
+  const loadedPlugin =
+    input.pluginRoot === undefined
+      ? plugin
+      : ((await import(pathToFileURL(join(input.pluginRoot, "dist", "index.js")).href)) as { readonly default: typeof plugin }).default
   const base = join(root, `host-${++hosts}`)
   const work = join(base, "work")
   const bakuState = join(base, "baku-state")
   const bakuRoot = join(bakuState, "workspace")
   for (const dir of [work, bakuState, join(bakuRoot, "assets"), join(bakuRoot, "out")]) mkdirSync(dir, { recursive: true })
   writeFileSync(join(bakuState, "control.json"), JSON.stringify({ root: bakuRoot }))
+  input.seed?.({ bakuState, bakuRoot })
   const binaryOptions = input.useFakeBinary === false ? {} : { path: fakePath, verifyBinary: false, runtimeDir: bakuState }
   const hostRegistration = createHostRegistration({
     authenticateInvocation: (request) => ({ sessionID: request.claimedSessionID, agent: "build", consumer: "build", messageID: "msg_host_test_rpc" }),
   })
   const withOptions = Plugin.define({
-    id: plugin.id,
+    id: loadedPlugin.id,
     setup: (ctx) =>
-      (plugin.setup as (context: Plugin.Context, hostRegister?: typeof hostRegistration.register) => ReturnType<typeof plugin.setup>)(
+      (loadedPlugin.setup as (context: Plugin.Context, hostRegister?: typeof hostRegistration.register) => ReturnType<typeof plugin.setup>)(
         { ...ctx, options: { ...binaryOptions, ...(input.options ?? {}) } } as never,
         hostRegistration.register,
       ),
@@ -132,7 +146,7 @@ export async function startHost(input: { readonly options?: Record<string, unkno
     const deadline = Date.now() + 60_000
     while (Date.now() < deadline) {
       const { data: plugins } = await client.plugin.list({ location })
-      const state = plugins.find((entry) => entry.id === plugin.id)?.state
+      const state = plugins.find((entry) => entry.id === loadedPlugin.id)?.state
       if (state?.status === "failed") throw new Error(`Baku plugin failed: ${state.error}`)
       if (state?.status === "active" && probes.has(work)) {
         if (input.expectTools === false) break
