@@ -192,6 +192,11 @@ export interface ExpectedTransition {
   readonly after?: unknown
 }
 
+const shutdownBefore = structuredClone(EXPECTED_STATE) as unknown as JsonObject
+const shutdownAfter = structuredClone(EXPECTED_STATE) as unknown as JsonObject
+delete (shutdownAfter.sessions as JsonObject).other
+delete (shutdownAfter.jobs as JsonObject).job1
+
 export const EXPECTED_EFFECTS: Readonly<
   Record<string, { readonly operation: string; readonly account: string; readonly target: string; readonly state: ExpectedTransition }>
 > = deepFreeze({
@@ -347,7 +352,7 @@ export const EXPECTED_EFFECTS: Readonly<
     operation: "baku.session_shutdown",
     account: "default",
     target: "other",
-    state: { path: ["sessions", "other"], before: otherBefore },
+    state: { path: [], before: shutdownBefore, after: shutdownAfter },
   },
 })
 

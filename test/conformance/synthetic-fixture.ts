@@ -152,6 +152,9 @@ function safeRelativePath(value: string, label: string, allowDot = false): strin
   if (segments.some((segment) => segment === "" || segment === ".." || (segment === "." && !allowDot))) {
     throw fail("PATH_REFUSED", `${label} escapes or is not a confined relative path`, "Use a relative path under its synthetic workspace scope.")
   }
+  if (segments.some((segment) => FORBIDDEN_KEYS.has(segment))) {
+    throw fail("PATH_REFUSED", `${label} contains a forbidden path segment`, "Choose a normal path without reserved object keys.")
+  }
   if (!allowDot && value === ".") throw fail("PATH_REFUSED", `${label} must name a file`, "Pass a relative file path.")
   return value
 }
@@ -183,7 +186,9 @@ function stateSessions(state: JsonObject): JsonObject {
 }
 
 function stateSession(state: JsonObject, name: string): JsonObject {
-  const session = stateSessions(state)[name]
+  const sessions = stateSessions(state)
+  if (!Object.hasOwn(sessions, name)) throw fail("SESSION_NOT_FOUND", `no synthetic Baku session named ${JSON.stringify(name)}`, "Create it with session_open or session_reset first.")
+  const session = sessions[name]
   if (!plain(session)) throw fail("SESSION_NOT_FOUND", `no synthetic Baku session named ${JSON.stringify(name)}`, "Create it with session_open or session_reset first.")
   if (!Array.isArray(session.objects) || !Array.isArray(session.bakes) || !plain(session.snapshots)) {
     throw fail("SYNTHETIC_FIXTURE_INVALID", `the synthetic session ${JSON.stringify(name)} is malformed`, "Start from BAKU_FIXTURE_STATE.")
@@ -236,6 +241,21 @@ function assetNames(state: JsonObject, prefix = ""): string[] {
     .filter((key) => key.startsWith(`assets/${normalized}`))
     .map((key) => key.slice("assets/".length))
     .sort()
+}
+
+function assetDirectories(state: JsonObject): Set<string> {
+  const directories = new Set<string>(["."])
+  for (const key of Object.keys(stateWorkspaceFiles(state))) {
+    if (!key.startsWith("assets/")) continue
+    const parts = key.slice("assets/".length).split("/")
+    parts.pop()
+    let current = ""
+    for (const part of parts) {
+      current = current === "" ? part : `${current}/${part}`
+      directories.add(current)
+    }
+  }
+  return directories
 }
 
 function defaultSession(): JsonObject {
@@ -368,6 +388,10 @@ export const BAKU_FIXTURE_INPUTS: Readonly<Record<string, Readonly<JsonObject>>>
 export const BAKU_FIXTURE_STATE: Readonly<JsonObject> = deepFreeze(initialState())
 
 function expectedEffects(): Record<string, SyntheticExpectedEffect> {
+  const shutdownBefore = initialState()
+  const shutdownAfter = initialState()
+  delete (shutdownAfter.sessions as JsonObject).other
+  delete (shutdownAfter.jobs as JsonObject).job1
   return {
     "mcp:session_open": {
       operation: "baku.session_open",
@@ -521,7 +545,7 @@ function expectedEffects(): Record<string, SyntheticExpectedEffect> {
       operation: "baku.session_shutdown",
       account: ACCOUNT,
       target: "other",
-      state: { path: ["sessions", "other"], before: initialOther() },
+      state: { path: [], before: shutdownBefore, after: shutdownAfter },
     },
   }
 }
@@ -864,7 +888,11 @@ function callReadOrMutate(tool: string, args: JsonObject, state: JsonObject, con
     case "asset_library": {
       checkArgs(tool, args, ["path"], [])
       const path = optionalStringArg(args, "path")
-      const prefix = path === undefined ? "" : safeRelativePath(path, "path", true)
+      if (path === undefined) return { assets: assetNames(state) }
+      const prefix = safeRelativePath(path, "path", true)
+      if (!assetDirectories(state).has(prefix)) {
+        throw fail("INPUT_INVALID", `the synthetic asset library directory ${JSON.stringify(prefix)} does not exist`, "Pass an existing directory under assets/.")
+      }
       return { assets: assetNames(state, prefix) }
     }
     case "schema_search": {
@@ -898,8 +926,10 @@ function callReadOrMutate(tool: string, args: JsonObject, state: JsonObject, con
     case "job_wait": {
       checkArgs(tool, args, ["job_id"])
       const jobId = stringArg(args, "job_id")
-      const job = stateJobs(state)[jobId]
-      if (!plain(job)) throw fail("JOB_NOT_FOUND", `no synthetic job named ${JSON.stringify(jobId)}`, "Call job_list to list known jobs.")
+      const jobs = stateJobs(state)
+      if (!Object.hasOwn(jobs, jobId)) throw fail("JOB_NOT_FOUND", `no synthetic job named ${JSON.stringify(jobId)}`, "Call job_list to list known jobs.")
+      const job = jobs[jobId]
+      if (!plain(job)) throw fail("SYNTHETIC_FIXTURE_INVALID", `the synthetic job ${JSON.stringify(jobId)} is malformed`, "Start from BAKU_FIXTURE_STATE.")
       return { job_id: job.id, session: job.session, status: job.status }
     }
     case "wait": {
@@ -948,6 +978,10 @@ function callReadOrMutate(tool: string, args: JsonObject, state: JsonObject, con
       checkArgs(tool, args, ["session"])
       const name = sessionNameArg(args)
       stateSession(state, name)
+      const jobs = stateJobs(state)
+      for (const [id, job] of Object.entries(jobs)) {
+        if (plain(job) && job.session === name) delete jobs[id]
+      }
       delete stateSessions(state)[name]
       recordMutation(context, tool, name)
       return { session: name, shutdown: true }
@@ -1057,6 +1091,9 @@ function callReadOrMutate(tool: string, args: JsonObject, state: JsonObject, con
     case "asset_catalog": {
       checkArgs(tool, args, ["path"])
       const path = safeRelativePath(stringArg(args, "path"), "path", true)
+      if (!assetDirectories(state).has(path)) {
+        throw fail("INPUT_INVALID", `the synthetic asset catalog directory ${JSON.stringify(path)} does not exist`, "Pass an existing directory under assets/.")
+      }
       const assets = assetNames(state, path)
       stateAssetCatalog(state)[path] = { assets, cataloged: true }
       recordMutation(context, tool, path)
@@ -1122,8 +1159,10 @@ function callReadOrMutate(tool: string, args: JsonObject, state: JsonObject, con
     case "job_cancel": {
       checkArgs(tool, args, ["job_id"])
       const jobId = stringArg(args, "job_id")
-      const job = stateJobs(state)[jobId]
-      if (!plain(job)) throw fail("JOB_NOT_FOUND", `no synthetic job named ${JSON.stringify(jobId)}`, "Call job_list to list known jobs.")
+      const jobs = stateJobs(state)
+      if (!Object.hasOwn(jobs, jobId)) throw fail("JOB_NOT_FOUND", `no synthetic job named ${JSON.stringify(jobId)}`, "Call job_list to list known jobs.")
+      const job = jobs[jobId]
+      if (!plain(job)) throw fail("SYNTHETIC_FIXTURE_INVALID", `the synthetic job ${JSON.stringify(jobId)} is malformed`, "Start from BAKU_FIXTURE_STATE.")
       if (job.status === "running") {
         job.status = "cancelled"
         recordMutation(context, tool, jobId)

@@ -6,13 +6,15 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { join, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { evaluate } from "@we-the-rebel-alliance/plugin-contract/access"
-import { startHost } from "./harness.js"
+import { cleanup, startHost } from "./harness.js"
 import { EXPECTED_MCP_ARGUMENTS, EXPECTED_METHODS, EXPECTED_PLUGIN, EXPECTED_VERSION } from "../conformance/independent.js"
 
 const repo = fileURLToPath(new URL("../../", import.meta.url))
 const work = mkdtempSync(join(repo, "test", ".packed-fixture-"))
 const packageDir = join(work, "package")
 const fakeBinary = join(repo, "test", "fixtures", "fake-baku.mjs")
+const testFileArguments = process.argv.slice(1).filter((argument) => argument.endsWith(".test.ts"))
+const singleFileRun = testFileArguments.length === 1 && testFileArguments[0]!.endsWith("synthetic-fixture.test.ts")
 
 setDefaultTimeout(180_000)
 
@@ -587,6 +589,7 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(work, { recursive: true, force: true })
+  if (singleFileRun) cleanup()
 })
 
 describe("the byte-checked packed Baku entry over the programmatic fixture", () => {
@@ -689,28 +692,62 @@ describe("the byte-checked packed Baku entry over the programmatic fixture", () 
         })
       }
 
+      const workspaceBefore = filesUnder(host.bakuRoot)
+      expect(workspaceBefore).toEqual({})
       const rawSession = await host.createSession()
       const extraArgs = { query: "render", extra: null, nested: [null, { value: null }] }
       const extraResult = await host.callMcp("schema_search", extraArgs, rawSession)
       expectMcpSuccess(extraResult, { results: [] }, rawSession)
       expect(host.dispatchCount("schema_search")).toBe(1)
       const beforeRejected = readFakeState(host)
+      const expectedBeforeRejected = {
+        nextId: 0,
+        dispatches: { schema_search: 1 },
+        sessions: {},
+        jobs: {},
+        tasks: {},
+        kv: {},
+        config: {},
+        assetCatalog: [],
+        requests: {},
+      }
+      expect(beforeRejected).toEqual(expectedBeforeRejected)
       const rejectedArgs = { session: "bad", run_scripts: true, extra: null, nested: [null, { value: null }] }
       const rejectedResult = await host.callMcp("session_open", rejectedArgs, rawSession)
-      expect(rejectedResult.ok).toBe(true)
-      if (rejectedResult.ok) {
-        const output = asObject(rejectedResult.output, "rejected MCP output")
-        expect(output.isError).toBe(true)
-        expect(output.content).toEqual([{ type: "text", text: expect.stringContaining("INPUT_INVALID") }])
-      }
+      expect(rejectedResult).toEqual({
+        ok: true,
+        output: {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: "INPUT_INVALID: run_scripts requires a .blend path. Next step: Pass an existing .blend path or omit run_scripts.",
+            },
+          ],
+        },
+        sessionID: rawSession,
+      })
       expect(host.dispatchCount("session_open")).toBe(1)
-      expect(asObject(readFakeState(host).sessions, "sessions")).toEqual({})
+      expect(host.dispatchCount("schema_search")).toBe(1)
+      expect(readFakeState(host)).toEqual({
+        nextId: 0,
+        dispatches: { schema_search: 1, session_open: 1 },
+        sessions: {},
+        jobs: {},
+        tasks: {},
+        kv: {},
+        config: {},
+        assetCatalog: [],
+        requests: {},
+      })
+      expect(Object.keys(asObject(readFakeState(host).sessions, "sessions"))).toEqual([])
       expectTransportCalls(observedTransport(host), [
         { name: "schema_search", arguments: extraArgs },
         { name: "session_open", arguments: rejectedArgs },
       ])
-      expect(readFakeState(host).dispatches).toEqual({ schema_search: 1, session_open: 1 })
-      expect(Object.keys(asObject(beforeRejected.dispatches, "dispatches"))).toEqual(["schema_search"])
+      expect(filesUnder(host.bakuRoot)).toEqual(workspaceBefore)
+      expect(readdirSync(join(host.bakuRoot, "assets"))).toEqual([])
+      expect(readdirSync(join(host.bakuRoot, "out"))).toEqual([])
     } finally {
       await host.close()
     }

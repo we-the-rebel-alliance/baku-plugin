@@ -56,6 +56,7 @@ function callFor(tool: string, args: Json = EXPECTED_MCP_ARGUMENTS[tool] as Json
 }
 
 function applyTransition(state: Json, transition: { readonly path: readonly string[]; readonly after?: unknown }): Json {
+  if (transition.path.length === 0) return structuredClone(transition.after) as Json
   const copy = structuredClone(state)
   let current: Json = copy
   for (const segment of transition.path.slice(0, -1)) {
@@ -158,7 +159,12 @@ describe("the programmatic Baku synthetic fixture", () => {
       expect(method, method).not.toBe("status")
       expect(method, method).not.toBe("report")
       expect(item.account).toBe("default")
-      expect(item.state.path.length).toBeGreaterThan(0)
+      if (item.state.path.length === 0) {
+        expect(Object.hasOwn(item.state, "before"), method).toBe(true)
+        expect(Object.hasOwn(item.state, "after"), method).toBe(true)
+      } else {
+        expect(item.state.path.length, method).toBeGreaterThan(0)
+      }
       if (Object.hasOwn(item.state, "before") && Object.hasOwn(item.state, "after")) {
         expect(item.state.before, method).not.toEqual(item.state.after)
       }
@@ -718,6 +724,45 @@ describe("the programmatic Baku synthetic fixture", () => {
     })
     expect(validEffects).toHaveLength(1)
     expect(validState).not.toEqual(EXPECTED_STATE)
+  })
+
+  test("removes owned jobs on session_shutdown and refuses missing asset directories and unknown IDs without changes", () => {
+    const state = structuredClone(EXPECTED_STATE) as Json
+    const effects: SyntheticEffectInput[] = []
+    expect(bakuMcpCall(callFor("session_shutdown"), contextFor(state, effects))).toEqual(EXPECTED_RESULTS.session_shutdown!)
+    const expected = EXPECTED_EFFECTS["mcp:session_shutdown"]!
+    expect(state).toEqual(expected.state.after)
+    expect(state.jobs).toEqual({})
+    expect((state.sessions as Json).other).toBeUndefined()
+    expect((state.sessions as Json).main).toEqual((EXPECTED_STATE.sessions as Json).main)
+    expect(effects).toEqual([{ operation: expected.operation, account: expected.account, target: expected.target }])
+
+    const invalidState = structuredClone(EXPECTED_STATE) as Json
+    const before = structuredClone(EXPECTED_STATE) as Json
+    const noEffects: SyntheticEffectInput[] = []
+    const invalid = [
+      { tool: "asset_catalog", arguments: { path: "missing" }, code: /INPUT_INVALID/ },
+      { tool: "asset_catalog", arguments: { path: "scene.blend" }, code: /INPUT_INVALID/ },
+      { tool: "asset_catalog", arguments: { path: "__proto__" }, code: /PATH_REFUSED/ },
+      { tool: "asset_catalog", arguments: { path: "constructor" }, code: /PATH_REFUSED/ },
+      { tool: "asset_library", arguments: { path: "missing" }, code: /INPUT_INVALID/ },
+      { tool: "asset_library", arguments: { path: "scene.blend" }, code: /INPUT_INVALID/ },
+      { tool: "asset_library", arguments: { path: "__proto__" }, code: /PATH_REFUSED/ },
+      { tool: "job_status", arguments: { job_id: "missing" }, code: /JOB_NOT_FOUND/ },
+      { tool: "job_status", arguments: { job_id: "__proto__" }, code: /JOB_NOT_FOUND/ },
+      { tool: "job_wait", arguments: { job_id: "missing" }, code: /JOB_NOT_FOUND/ },
+      { tool: "job_wait", arguments: { job_id: "constructor" }, code: /JOB_NOT_FOUND/ },
+      { tool: "job_cancel", arguments: { job_id: "__proto__" }, code: /JOB_NOT_FOUND/ },
+      { tool: "job_cancel", arguments: { job_id: "toString" }, code: /JOB_NOT_FOUND/ },
+      { tool: "session_ping", arguments: { session: "__proto__" }, code: /INPUT_INVALID/ },
+      { tool: "session_save", arguments: { session: "main", path: "__proto__" }, code: /PATH_REFUSED/ },
+      { tool: "snapshot_restore", arguments: { session: "main", name: "__proto__" }, code: /INPUT_INVALID/ },
+    ] as const
+    for (const item of invalid) {
+      expect(() => bakuMcpCall(callFor(item.tool, item.arguments as Json), contextFor(invalidState, noEffects)), item.tool).toThrow(item.code)
+      expect(invalidState, item.tool).toEqual(before)
+      expect(noEffects, item.tool).toEqual([])
+    }
   })
 
   test("validates every config_set value before mutating the first field or recording any effect", () => {
