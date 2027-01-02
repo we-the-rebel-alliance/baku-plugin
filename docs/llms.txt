@@ -15,13 +15,13 @@
 
 ## Reference
 
-- [Contract](reference/contract/): The plugin boundary, methods, actions and host guarantees.
-- [Capabilities](capabilities/): Every method, source, action and bus event the manifest declares.
+- [Contract](reference/contract/): The plugin boundary, methods and host guarantees.
+- [Capabilities](capabilities/): Every method the manifest declares.
 - [Configuration](configuration/): Every option and a full example.
 - [Accounts](accounts/): Why the plugin is account-free.
-- [Automations](automations/): Sources, bus events and scheduling notes.
+- [Automations](automations/): Why it is tools-only with no sources or bus events, and scheduling guidance.
 - [Access](reference/access/): The three access levels and each method class.
-- [Slash commands and TUI](reference/commands/): The `/baku-*` commands and status dialogue.
+- [Slash commands and TUI](reference/commands/): The status, doctor, install and stop-daemons commands and the status dialogue.
 - [Errors](reference/errors/): Contract codes and plugin status codes.
 - [Security](security/): Integrity pinning, spawn-time verification, sandboxed scripting and access rules.
 
