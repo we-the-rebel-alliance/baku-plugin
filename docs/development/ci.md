@@ -8,7 +8,7 @@ Every pull request runs `.github/workflows/ci.yml`:
 - **`suite`:** runs `npm run test:pack` and `npm run test:host` on Bun. It also checks the SHA-256 of the Linux
   archive and runs CPU Cycles and Bullet rigid-body tests with the pinned `ba` and `ba-daemon` over MCP.
 - **`brand`:** runs `node scripts/brand-guard.mjs`.
-- **`repo-check`:** runs the organisation's repository standards checker from `we-the-rebel-alliance/.github` through `reusable-repository-check-v2.yml` pinned at `1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1`, with the same `scripts_ref` and built-site asset and `llms.txt` checks.
+- **`repo-check`:** runs the organisation's repository standards checker from `we-the-rebel-alliance/.github` through `reusable-repository-check-v2.yml` pinned at `9574e8f84a89706c8837fd6efa4919635d5bcb3a`, with the same `scripts_ref` and built-site asset and `llms.txt` checks.
 - **`ci`:** required branch-protection check aggregating all jobs.
 
 A push to `master` also runs `.github/workflows/docs.yml`, which builds the MkDocs Material site and publishes it to
