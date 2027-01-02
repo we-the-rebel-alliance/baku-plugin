@@ -1,0 +1,43 @@
+# baku-plugin
+
+> OpenCode plugin for agent-first headless Blender 5.3 through Baku: pooled sessions, Psychoscript, spatial queries, physics bakes, tasks and Cycles or EEVEE renders.
+
+## Start here
+
+- [Home](./): Overview, guides and reference links.
+- [Installation](getting-started/installation/): Supported platforms, installing Baku and supplying your own binary.
+- [Quick start](getting-started/quick-start/): Open a session, run Psychoscript and render a preview.
+
+## Guides
+
+- [Scenes and scripts](guides/scenes-and-scripts/): Sessions, Psychoscript edits, snapshots and scene checks.
+- [Rendering and exports](guides/rendering-and-exports/): Stills, contact sheets, sequences, images and 3D exports.
+
+## Reference
+
+- [Contract](reference/contract/): The plugin boundary, methods and host guarantees.
+- [Capabilities](capabilities/): Every method the manifest declares.
+- [Configuration](configuration/): Every option and a full example.
+- [Accounts](accounts/): Why the plugin is account-free.
+- [Automations](automations/): Why it is tools-only with no sources or bus events, and scheduling guidance.
+- [Access](reference/access/): The three access levels and each method class.
+- [Slash commands and TUI](reference/commands/): The status, doctor, install and stop-daemons commands and the status dialogue.
+- [Errors](reference/errors/): Contract codes and plugin status codes.
+- [Security](security/): Integrity pinning, spawn-time verification, sandboxed scripting and access rules.
+
+## Development
+
+- [Architecture](architecture/): Entry, provider, TUI and packaging.
+- [Testing](development/testing/): Unit, pack, host, synthetic MCP and contract checks.
+- [CI](development/ci/): The plugin, suite, brand and repo-check jobs.
+- [Release](development/release/): Tagged releases, tarball contents and checksums.
+
+## Skills and repository files
+
+- [Baku skill](https://github.com/we-the-rebel-alliance/baku-plugin/blob/master/skills/baku/SKILL.md): Skill instructions for Blender scenes and renders.
+- [README](https://github.com/we-the-rebel-alliance/baku-plugin/blob/master/README.md): Repository overview and contract summary.
+- [Contributing](https://github.com/we-the-rebel-alliance/baku-plugin/blob/master/CONTRIBUTING.md): How to build, test and propose changes.
+- [Changelog](https://github.com/we-the-rebel-alliance/baku-plugin/blob/master/CHANGELOG.md): Release history.
+- [Licence](https://github.com/we-the-rebel-alliance/baku-plugin/blob/master/LICENSE): MIT licence text.
+- [Notice](https://github.com/we-the-rebel-alliance/baku-plugin/blob/master/NOTICE): Attribution notices.
+- [Agent instructions](https://github.com/we-the-rebel-alliance/baku-plugin/blob/master/AGENTS.md): Repository rules for coding agents.
